@@ -1099,8 +1099,9 @@ FMCL 的音乐模块是 `customtkinter` + `pygame.mixer`，UI 约 4300 行不可
 音量均衡与 Material 3 改版的横屏/平板/字体放大视觉验收；当前已完成编译/打包，并在真机上
 冒烟过冷启动、播放、上一首/下一首和媒体通知。
 
-构建使用 **GitHub Actions 手动触发**：`.github/workflows/android.yml` 只有
-`workflow_dispatch`，可选 debug/release、版本号、以及是否上传到 Release。release
+构建使用 **GitHub Actions**：`.github/workflows/android.yml` 手动构建 debug/release；
+推送 `v*.*.*` tag 时，`.github/workflows/release.yml` 会同时构建 Windows 产物和签名
+Android release，并把 APK、同名 `.sha256` 与桌面产物上传到同一个 Release。release
 签名 secrets 为 `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` /
 `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD`；未配置时 release 构建会明确失败，
 不会产出不可安装的包。本地构建：

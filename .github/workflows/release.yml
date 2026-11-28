@@ -18,15 +18,15 @@ env:
   APP_NAME: FusionMusicPlayer
 
 jobs:
-  # 只有这一件事要做：打 Windows x64 包。不跑测试门禁 —— 测试在 ci.yml 里，
+  # Windows x64 与 Android release 并行构建；不跑测试门禁 —— 测试在 ci.yml 里，
   # 发版时不再重复跑一遍，省 runner 时间。
   build-windows:
     name: Build Windows x64
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -107,7 +107,7 @@ jobs:
           Get-ChildItem dist -Filter "*.exe" | Select-Object Name, @{n="MB";e={[math]::Round($_.Length/1MB,1)}}
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-x64
           path: |
@@ -116,18 +116,126 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    if: github.ref_type == 'tag'
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - uses: android-actions/setup-android@v4
+        with:
+          # 只让 action 装命令行工具和 platform-tools；platforms/build-tools
+          # 在下一步按项目需要的版本安装。
+          packages: "platform-tools"
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="${{ github.event.inputs.version }}"
+          fi
+          if [ -z "$VERSION" ]; then VERSION="0.0.0-dev"; fi
+          echo "value=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Android version: $VERSION"
+
+      - name: Prepare release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] ||
+             [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Android release 构建需要 ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "ANDROID_KEY_ALIAS=$KEY_ALIAS"
+            echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Build signed APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x mobile/gradlew
+          cd mobile
+          ./gradlew --no-daemon :app:assembleRelease -PversionName="${{ steps.version.outputs.value }}"
+
+      - name: Verify and collect APK
+        id: apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd mobile
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK" || { echo "::error::没有找到 release APK"; exit 1; }
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$SDK/build-tools/36.0.0/apksigner"
+          if [ ! -x "$APKSIGNER" ]; then
+            APKSIGNER="$(command -v apksigner || true)"
+          fi
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::没有找到 apksigner"
+            exit 1
+          fi
+          "$APKSIGNER" verify --print-certs "$APK"
+          VERSION="${{ steps.version.outputs.value }}"
+          NAME="FusionMusicPlayer-$VERSION-release.apk"
+          DEST="app/build/outputs/apk/release/$NAME"
+          cp "$APK" "$DEST"
+          (cd "$(dirname "$DEST")" && sha256sum "$NAME" > "$NAME.sha256")
+          echo "path=mobile/$DEST" >> "$GITHUB_OUTPUT"
+          echo "checksum=mobile/$DEST.sha256" >> "$GITHUB_OUTPUT"
+          ls -lh "$DEST" "$DEST.sha256"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-release
+          path: |
+            ${{ steps.apk.outputs.path }}
+            ${{ steps.apk.outputs.checksum }}
+            mobile/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 7
+
   release:
     name: Create Release
-    needs: [build-windows]
+    needs: [build-windows, build-android]
     runs-on: ubuntu-latest
     if: github.ref_type == 'tag'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Download artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
@@ -135,7 +243,7 @@ jobs:
       - name: Collect release files
         run: |
           mkdir -p release_files
-          find artifacts -type f \( -name "*.exe" -o -name "*.zip" \) -exec cp {} release_files/ \;
+          find artifacts -type f \( -name "*.exe" -o -name "*.zip" -o -name "*.apk" -o -name "*.sha256" \) -exec cp {} release_files/ \;
           ls -lh release_files/
 
       - name: Generate changelog
@@ -203,6 +311,7 @@ jobs:
             echo "|------|------|------|"
             echo "| Windows x64 | [${APP_NAME}-${VERSION}-win-x64.zip](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${APP_NAME}-${VERSION}-win-x64.zip) | 便携版，解压即用，启动更快 |"
             echo "| Windows x64 | [${APP_NAME}-${VERSION}-win-x64.exe](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${APP_NAME}-${VERSION}-win-x64.exe) | 单文件版，首次启动稍慢 |"
+            echo "| Android 8.0+ | [${APP_NAME}-${VERSION}-release.apk](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${APP_NAME}-${VERSION}-release.apk) | 已签名 APK；[SHA-256](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${APP_NAME}-${VERSION}-release.apk.sha256) |"
             echo ""
             echo "> 数据（设置、歌单、加密凭据、缓存）默认写在程序同级的 \`data/\` 目录下；"
             echo "> 若该目录不可写则自动回退到 \`%LOCALAPPDATA%\\${APP_NAME}\`。"
@@ -217,7 +326,7 @@ jobs:
           cat CHANGELOG.md
 
       - name: Create Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: release_files/*
           body_path: CHANGELOG.md

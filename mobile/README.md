@@ -43,7 +43,7 @@
 - 下载歌词优先写 `MediaStore.Files` 的 `Music/FusionMusicPlayer`，系统不允许时退到 `Download/FusionMusicPlayer`；歌词写入失败只记日志，不会把已完成的音频任务标记为失败。
 - 原唱标记没有移植桌面的策展表、百科兜底和全部特殊规则；当前是结果页内的启发式。
 - 桌面歌词/系统托盘/Win32 启动画面不适用于 Android；桌面歌词/全局热键桌面端本来也未实现。
-- GitHub Actions 尚未在仓库中实际触发；首次运行需按日志校验 SDK、签名和 Release 步骤。
+- GitHub Actions 的 Android 手动构建已跑通；`release.yml` 的 tag 发版流程仍需首次实跑，按日志校验签名、APK 资产和桌面产物是否都进入同一个 Release。
 
 这份状态会随实现更新；没有验证过的项不会写成已完成。
 
@@ -69,7 +69,7 @@ export ANDROID_KEY_PASSWORD=...
 ./gradlew :app:assembleRelease
 ```
 
-## GitHub Actions（手动触发）
+## GitHub Actions（手动触发与发版）
 
 `.github/workflows/android.yml` 只有 `workflow_dispatch`：
 
@@ -79,6 +79,8 @@ export ANDROID_KEY_PASSWORD=...
 | `version` | 可选；不填读取 `app/_version.py` |
 | `publish_release` | 是否把 APK 上传到 GitHub Release |
 | `release_tag` | publish_release=true 时必填；Release 不存在时会创建 |
+
+推送 `v*.*.*` tag 时，`.github/workflows/release.yml` 会同时构建 Windows 产物和签名 Android release，并把 APK、同名 `.sha256` 与桌面产物一起上传到同一个 GitHub Release。Android 任务同样使用下面四个 secrets；tag 版本号会同时传给 Windows 和 Android 构建。
 
 签名 secrets：
 
