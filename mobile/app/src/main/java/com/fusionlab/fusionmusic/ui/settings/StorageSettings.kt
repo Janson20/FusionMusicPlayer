@@ -14,9 +14,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -24,6 +26,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
 import com.fusionlab.fusionmusic.AppContainer
+import com.fusionlab.fusionmusic.core.image.CoverImages
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
@@ -32,7 +38,14 @@ fun StorageSettings(container: AppContainer, revision: Long) {
     val context = LocalContext.current
     val config = container.config
     val dataDir = File(context.filesDir, "data")
+    val scope = rememberCoroutineScope()
     var refreshTick by remember { mutableStateOf(0) }
+    var imageBytes by remember { mutableStateOf(0L) }
+    LaunchedEffect(revision, refreshTick) {
+        imageBytes = withContext(Dispatchers.IO) {
+            directorySize(File(context.cacheDir, "cover_cache"))
+        }
+    }
     val coverBytes = remember(revision, refreshTick) { directorySize(File(dataDir, "cache/cover")) }
     val lyricBytes = remember(revision, refreshTick) { directorySize(File(dataDir, "cache/lyric")) }
     val mediaBytes = remember(revision, refreshTick) { directorySize(File(dataDir, "cache/media")) }
@@ -74,8 +87,8 @@ fun StorageSettings(container: AppContainer, revision: Long) {
 
     SettingsSubheader("缓存占用")
     SettingsInfo(
-        "封面 " + humanSize(coverBytes) + " · 歌词 " + humanSize(lyricBytes) +
-            " · 音频 " + humanSize(mediaBytes)
+        "封面 " + humanSize(coverBytes) + " · 列表封面 " + humanSize(imageBytes) +
+            " · 歌词 " + humanSize(lyricBytes) + " · 音频 " + humanSize(mediaBytes)
     )
     SettingsInfo(
         "下载临时文件 " + humanSize(downloadBytes) + " · 响度缓存 " + humanSize(loudnessBytes)
@@ -84,7 +97,10 @@ fun StorageSettings(container: AppContainer, revision: Long) {
         TextButton(onClick = {
             deleteDirectory(File(dataDir, "cache/cover"))
             deleteDirectory(File(dataDir, "cache/lyric"))
-            refreshTick++
+            scope.launch {
+                withContext(Dispatchers.IO) { CoverImages.clear(context) }
+                refreshTick++
+            }
         }) { Text("清封面/歌词") }
         TextButton(onClick = {
             container.mediaCache.clear()

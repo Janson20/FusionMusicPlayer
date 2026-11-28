@@ -47,6 +47,7 @@ import com.fusionlab.fusionmusic.AppContainer
 import com.fusionlab.fusionmusic.core.model.PlayMode
 import com.fusionlab.fusionmusic.playback.PlaybackController
 import com.fusionlab.fusionmusic.ui.components.FusionEmptyState
+import com.fusionlab.fusionmusic.core.image.PreloadCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
 import kotlin.math.roundToInt
 
@@ -63,6 +64,8 @@ fun QueueSheet(
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var confirmClear by remember { mutableStateOf(false) }
     val currentQueue by rememberUpdatedState(snapshot.queue)
+    val queueCovers = remember(snapshot.queue) { snapshot.queue.map { it.cover } }
+    PreloadCovers(urls = queueCovers, size = 48.dp)
 
     if (confirmClear) {
         AlertDialog(

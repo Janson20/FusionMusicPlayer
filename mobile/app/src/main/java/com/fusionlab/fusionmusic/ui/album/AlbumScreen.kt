@@ -42,6 +42,8 @@ import com.fusionlab.fusionmusic.ui.components.FusionErrorState
 import com.fusionlab.fusionmusic.ui.components.FusionLoadingState
 import com.fusionlab.fusionmusic.ui.components.FusionPageSurface
 import com.fusionlab.fusionmusic.ui.components.FusionSectionHeader
+import com.fusionlab.fusionmusic.core.image.PreloadCovers
+import com.fusionlab.fusionmusic.core.image.PreloadTrackCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
 import com.fusionlab.fusionmusic.ui.download.BatchDownloadButton
 import com.fusionlab.fusionmusic.ui.navigation.LocalCatalogNavigator
@@ -58,13 +60,20 @@ fun AlbumScreen(
 ) {
     val context = LocalContext.current
     val navigator = LocalCatalogNavigator.current
-    var page by remember { mutableStateOf<AlbumInfo?>(null) }
-    var loading by remember { mutableStateOf(true) }
+    val cached = remember(albumId, albumName, artistName) {
+        container.neteaseCatalog.peekAlbum(albumId, albumName, artistName)
+    }
+    var page by remember { mutableStateOf(cached) }
+    var loading by remember { mutableStateOf(cached == null) }
     var error by remember { mutableStateOf("") }
     var reloadToken by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(albumId, albumName, artistName, reloadToken) {
-        loading = true
+        if (reloadToken == 0 && cached != null) {
+            return@LaunchedEffect
+        }
+        val hasContent = page != null
+        if (!hasContent) loading = true
         error = ""
         val catalog = container.neteaseCatalog
         val result = withContext(Dispatchers.IO) {
@@ -74,21 +83,26 @@ fun AlbumScreen(
                 null
             }
         }
-        page = result
+        if (result != null) page = result
         loading = false
-        if (result == null) error = "没有找到这张专辑的资料"
+        if (result == null && !hasContent) error = "没有找到这张专辑的资料"
     }
 
     FusionDetailScaffold(title = "专辑", onBack = onBack) { padding ->
         FusionPageSurface(modifier = Modifier.padding(padding)) {
             when {
-                loading -> FusionLoadingState(message = "正在读取专辑…")
+                loading && page == null -> FusionLoadingState(message = "正在读取专辑…")
                 page == null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     FusionErrorState(message = error.ifBlank { "没有找到这张专辑的资料" }, onRetry = { reloadToken += 1 })
                 }
                 else -> {
                     val info = page ?: return@FusionPageSurface
                     val tracks = remember(info) { info.songs.map { Track.fromMusicInfo(it) } }
+                    val heroCovers = remember(info.cover) {
+                        listOfNotNull(info.cover.takeIf { it.isNotBlank() })
+                    }
+                    PreloadCovers(urls = heroCovers, size = 112.dp)
+                    PreloadTrackCovers(tracks = tracks, size = 48.dp)
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 28.dp)

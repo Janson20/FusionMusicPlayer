@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.fusionlab.fusionmusic.AppContainer
 import com.fusionlab.fusionmusic.core.model.MusicInfo
 import com.fusionlab.fusionmusic.core.model.Track
+import com.fusionlab.fusionmusic.data.source.DiscoverContent
 import com.fusionlab.fusionmusic.data.source.DiscoverPlaylist
 import com.fusionlab.fusionmusic.data.source.NeteaseExtras
 import com.fusionlab.fusionmusic.data.source.NeteaseSource
@@ -50,6 +51,8 @@ import com.fusionlab.fusionmusic.ui.components.FusionLoadingState
 import com.fusionlab.fusionmusic.ui.components.FusionPageSurface
 import com.fusionlab.fusionmusic.ui.components.FusionScreenHeader
 import com.fusionlab.fusionmusic.ui.components.FusionSectionHeader
+import com.fusionlab.fusionmusic.core.image.PreloadCovers
+import com.fusionlab.fusionmusic.core.image.PreloadTrackCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -59,16 +62,21 @@ fun DiscoverScreen(
     container: AppContainer,
     onOpenPlaylist: (String) -> Unit
 ) {
-    var loading by remember { mutableStateOf(true) }
-    var playlists by remember { mutableStateOf<List<DiscoverPlaylist>>(emptyList()) }
-    var newSongs by remember { mutableStateOf<List<MusicInfo>>(emptyList()) }
-    var toplists by remember { mutableStateOf<List<ToplistInfo>>(emptyList()) }
+    val cached = remember { container.catalogCache.discover() }
+    var loading by remember { mutableStateOf(cached == null) }
+    var playlists by remember { mutableStateOf(cached?.value?.playlists ?: emptyList()) }
+    var newSongs by remember { mutableStateOf(cached?.value?.newSongs ?: emptyList()) }
+    var toplists by remember { mutableStateOf(cached?.value?.toplists ?: emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var reloadToken by remember { mutableStateOf(0) }
     val context = LocalContext.current
 
     LaunchedEffect(reloadToken) {
-        loading = true
+        if (reloadToken == 0 && cached != null && cached.isFresh()) {
+            return@LaunchedEffect
+        }
+        val hasContent = playlists.isNotEmpty() || newSongs.isNotEmpty() || toplists.isNotEmpty()
+        if (!hasContent) loading = true
         error = null
         val result = withContext(Dispatchers.IO) {
             val source = container.sourceRegistry.getSource("wy") as? NeteaseSource
@@ -80,11 +88,20 @@ fun DiscoverScreen(
             }
         }
         if (result == null) {
-            error = "网易云音源不可用"
+            if (!hasContent) error = "网易云音源不可用"
         } else {
             playlists = result.first
             newSongs = result.second
             toplists = result.third
+            if (result.first.isNotEmpty() || result.second.isNotEmpty() || result.third.isNotEmpty()) {
+                container.catalogCache.putDiscover(
+                    DiscoverContent(
+                        playlists = result.first,
+                        newSongs = result.second,
+                        toplists = result.third
+                    )
+                )
+            }
         }
         loading = false
     }
@@ -101,10 +118,12 @@ fun DiscoverScreen(
         )
         FusionPageSurface(modifier = Modifier.weight(1f)) {
             when {
-                loading -> FusionLoadingState(message = "正在整理今日推荐…")
-                error != null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    FusionErrorState(message = error ?: "加载失败", onRetry = { reloadToken += 1 })
-                }
+                loading && playlists.isEmpty() && newSongs.isEmpty() && toplists.isEmpty() ->
+                    FusionLoadingState(message = "正在整理今日推荐…")
+                error != null && playlists.isEmpty() && newSongs.isEmpty() && toplists.isEmpty() ->
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        FusionErrorState(message = error ?: "加载失败", onRetry = { reloadToken += 1 })
+                    }
                 playlists.isEmpty() && newSongs.isEmpty() && toplists.isEmpty() -> FusionEmptyState(
                     title = "今天还没有推荐",
                     message = "检查网络后重新刷新，或者先去搜索想听的歌。"
@@ -132,6 +151,11 @@ private fun DiscoverList(
     onOpenPlaylist: (String) -> Unit
 ) {
     val tracks = remember(newSongs) { newSongs.map { Track.fromMusicInfo(it) } }
+    val playlistCovers = remember(playlists) { playlists.map { it.cover } }
+    val toplistCovers = remember(toplists) { toplists.map { it.cover } }
+    PreloadCovers(urls = playlistCovers, size = 132.dp)
+    PreloadCovers(urls = toplistCovers, size = 116.dp)
+    PreloadTrackCovers(tracks = tracks, size = 48.dp)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 28.dp)

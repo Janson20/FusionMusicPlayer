@@ -61,7 +61,9 @@ class NeteaseCatalog(private val sourceProvider: () -> NeteaseSource?) {
     private val source: NeteaseSource
         get() = sourceProvider() ?: error("网易云音源不可用")
     private val artistCache = java.util.concurrent.ConcurrentHashMap<String, ArtistInfo>()
+    private val artistNameCache = java.util.concurrent.ConcurrentHashMap<String, ArtistInfo>()
     private val albumCache = java.util.concurrent.ConcurrentHashMap<String, AlbumInfo>()
+    private val albumNameCache = java.util.concurrent.ConcurrentHashMap<String, AlbumInfo>()
     private val wikiCache = java.util.concurrent.ConcurrentHashMap<String, WikiPage>()
 
     fun searchArtists(keyword: String, limit: Int = 10): List<ArtistRef> {
@@ -85,7 +87,11 @@ class NeteaseCatalog(private val sourceProvider: () -> NeteaseSource?) {
         val artistId = id.trim()
         val artistName = name.trim()
         if (artistId.isBlank() && artistName.isBlank()) return null
-        if (artistId.isNotBlank()) artistCache[artistId]?.let { return it }
+        if (artistId.isNotBlank()) {
+            artistCache[artistId]?.let { return it }
+        } else if (artistName.isNotBlank()) {
+            artistNameCache[normalize(artistName)]?.let { return it }
+        }
         val match = if (artistName.isNotBlank()) pickArtist(searchArtists(artistName, 5), artistName) else null
         val resolvedId = artistId.ifBlank { match?.id ?: "" }
         if (resolvedId.isBlank()) return null
@@ -112,9 +118,22 @@ class NeteaseCatalog(private val sourceProvider: () -> NeteaseSource?) {
             fansSize = 0,
             hotSongs = hotSongs
         )
-        if (artistCache.size > 80) artistCache.clear()
+        if (artistCache.size > 80) {
+            artistCache.clear()
+            artistNameCache.clear()
+        }
         artistCache[page.id] = page
+        if (artistName.isNotBlank()) artistNameCache[normalize(artistName)] = page
+        if (page.name.isNotBlank()) artistNameCache[normalize(page.name)] = page
         return page
+    }
+
+    fun peekArtist(id: String = "", name: String = ""): ArtistInfo? {
+        val artistId = id.trim()
+        if (artistId.isNotBlank()) return artistCache[artistId]
+        val artistName = name.trim()
+        if (artistName.isBlank()) return null
+        return artistNameCache[normalize(artistName)]
     }
 
     fun searchAlbums(keyword: String, limit: Int = 10): List<AlbumInfo> {
@@ -151,7 +170,11 @@ class NeteaseCatalog(private val sourceProvider: () -> NeteaseSource?) {
         val albumId = id.trim()
         val albumName = name.trim()
         if (albumId.isBlank() && albumName.isBlank()) return null
-        if (albumId.isNotBlank()) albumCache[albumId]?.let { return it }
+        if (albumId.isNotBlank()) {
+            albumCache[albumId]?.let { return it }
+        } else if (albumName.isNotBlank()) {
+            albumNameCache[albumCacheKey(albumName, artist)]?.let { return it }
+        }
         var resolvedId = albumId
         if (resolvedId.isBlank()) {
             val picked = pickAlbum(searchAlbums(albumName, 10), albumName) ?: return null
@@ -189,10 +212,28 @@ class NeteaseCatalog(private val sourceProvider: () -> NeteaseSource?) {
             description = album.string("description").ifBlank { album.string("briefDesc") },
             songs = songs
         )
-        if (albumCache.size > 80) albumCache.clear()
+        if (albumCache.size > 80) {
+            albumCache.clear()
+            albumNameCache.clear()
+        }
         albumCache[page.id] = page
+        if (albumName.isNotBlank()) albumNameCache[albumCacheKey(albumName, artist)] = page
+        if (page.name.isNotBlank()) {
+            albumNameCache[albumCacheKey(page.name, page.artistNames)] = page
+        }
         return page
     }
+
+    fun peekAlbum(id: String = "", name: String = "", artist: String = ""): AlbumInfo? {
+        val albumId = id.trim()
+        if (albumId.isNotBlank()) return albumCache[albumId]
+        val albumName = name.trim()
+        if (albumName.isBlank()) return null
+        return albumNameCache[albumCacheKey(albumName, artist)]
+    }
+
+    private fun albumCacheKey(name: String, artist: String): String =
+        normalize(name) + "|" + normalize(artist)
 
     fun songWiki(
         songId: String = "",

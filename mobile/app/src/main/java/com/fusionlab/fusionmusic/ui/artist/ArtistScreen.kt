@@ -43,6 +43,8 @@ import com.fusionlab.fusionmusic.ui.components.FusionErrorState
 import com.fusionlab.fusionmusic.ui.components.FusionLoadingState
 import com.fusionlab.fusionmusic.ui.components.FusionPageSurface
 import com.fusionlab.fusionmusic.ui.components.FusionSectionHeader
+import com.fusionlab.fusionmusic.core.image.PreloadCovers
+import com.fusionlab.fusionmusic.core.image.PreloadTrackCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
 import com.fusionlab.fusionmusic.ui.download.BatchDownloadButton
 import kotlinx.coroutines.Dispatchers
@@ -56,13 +58,20 @@ fun ArtistScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    var page by remember { mutableStateOf<ArtistInfo?>(null) }
-    var loading by remember { mutableStateOf(true) }
+    val cached = remember(artistId, artistName) {
+        container.neteaseCatalog.peekArtist(artistId, artistName)
+    }
+    var page by remember { mutableStateOf(cached) }
+    var loading by remember { mutableStateOf(cached == null) }
     var error by remember { mutableStateOf("") }
     var reloadToken by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(artistId, artistName, reloadToken) {
-        loading = true
+        if (reloadToken == 0 && cached != null) {
+            return@LaunchedEffect
+        }
+        val hasContent = page != null
+        if (!hasContent) loading = true
         error = ""
         val catalog = container.neteaseCatalog
         val result = withContext(Dispatchers.IO) {
@@ -72,15 +81,15 @@ fun ArtistScreen(
                 null
             }
         }
-        page = result
+        if (result != null) page = result
         loading = false
-        if (result == null) error = "没有找到这个歌手的资料"
+        if (result == null && !hasContent) error = "没有找到这个歌手的资料"
     }
 
     FusionDetailScaffold(title = "歌手", onBack = onBack) { padding ->
         FusionPageSurface(modifier = Modifier.padding(padding)) {
             when {
-                loading -> FusionLoadingState(message = "正在读取歌手资料…")
+                loading && page == null -> FusionLoadingState(message = "正在读取歌手资料…")
                 page == null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     FusionErrorState(
                         message = error.ifBlank { "没有找到这个歌手的资料" },
@@ -90,6 +99,11 @@ fun ArtistScreen(
                 else -> {
                     val info = page ?: return@FusionPageSurface
                     val tracks = remember(info) { info.hotSongs.map { Track.fromMusicInfo(it) } }
+                    val heroCovers = remember(info.cover) {
+                        listOfNotNull(info.cover.takeIf { it.isNotBlank() })
+                    }
+                    PreloadCovers(urls = heroCovers, size = 112.dp)
+                    PreloadTrackCovers(tracks = tracks, size = 48.dp)
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 28.dp)

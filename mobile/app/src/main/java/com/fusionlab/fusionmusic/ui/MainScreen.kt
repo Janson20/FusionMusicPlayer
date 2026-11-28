@@ -63,6 +63,8 @@ import com.fusionlab.fusionmusic.ui.search.SearchScreen
 import com.fusionlab.fusionmusic.ui.settings.SettingsScreen
 import com.fusionlab.fusionmusic.ui.theme.FusionChrome
 import com.fusionlab.fusionmusic.ui.theme.LocalFusionChrome
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,7 +73,6 @@ fun MainScreen(container: AppContainer) {
     val backStack by navController.currentBackStackEntryAsState()
     val route = backStack?.destination?.route ?: TopDestination.DISCOVER.route
     val topLevel = TopDestination.entries.firstOrNull { it.route == route }
-    val snapshot by container.playbackRepository.snapshot.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     val pendingDownload by container.downloadRepository.pendingTrack.collectAsStateWithLifecycle()
@@ -107,12 +108,16 @@ fun MainScreen(container: AppContainer) {
         )
     }
 
-    LaunchedEffect(snapshot.error) {
-        val message = snapshot.error
-        if (message != null) {
-            snackbar.showSnackbar(message)
-            container.playbackRepository.setError(null)
-        }
+    LaunchedEffect(container.playbackRepository) {
+        container.playbackRepository.snapshot
+            .map { it.error }
+            .distinctUntilChanged()
+            .collect { message ->
+                if (message != null) {
+                    snackbar.showSnackbar(message)
+                    container.playbackRepository.setError(null)
+                }
+            }
     }
 
     CompositionLocalProvider(
@@ -178,7 +183,7 @@ fun MainScreen(container: AppContainer) {
                                 if (wide) {
                                     Column(modifier = Modifier.navigationBarsPadding()) {
                                         MiniPlayer(
-                                            snapshot = snapshot,
+                                            repository = container.playbackRepository,
                                             onOpen = {
                                                 navController.navigate(Routes.NOW_PLAYING) {
                                                     launchSingleTop = true
@@ -191,7 +196,7 @@ fun MainScreen(container: AppContainer) {
                                 } else {
                                     Column {
                                         MiniPlayer(
-                                            snapshot = snapshot,
+                                            repository = container.playbackRepository,
                                             onOpen = {
                                                 navController.navigate(Routes.NOW_PLAYING) {
                                                     launchSingleTop = true

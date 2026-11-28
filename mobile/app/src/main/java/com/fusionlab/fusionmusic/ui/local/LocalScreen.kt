@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fusionlab.fusionmusic.AppContainer
 import com.fusionlab.fusionmusic.playback.PlaybackController
 import com.fusionlab.fusionmusic.ui.components.FusionEmptyState
+import com.fusionlab.fusionmusic.core.image.PreloadTrackCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -175,6 +176,8 @@ fun LocalLibraryTab(container: AppContainer) {
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
             )
         }
+
+        PreloadTrackCovers(tracks = tracks, size = 48.dp)
 
         if (tracks.isEmpty()) {
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {

@@ -29,6 +29,7 @@ import com.fusionlab.fusionmusic.playback.PlaybackController
 import com.fusionlab.fusionmusic.ui.components.AddToPlaylistDialog
 import com.fusionlab.fusionmusic.ui.components.FusionEmptyState
 import com.fusionlab.fusionmusic.ui.components.FusionSelectionBar
+import com.fusionlab.fusionmusic.core.image.PreloadTrackCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
 import com.fusionlab.fusionmusic.ui.download.BatchDownloadButton
 
@@ -57,6 +58,8 @@ internal fun LibraryTrackList(
     if (playlistDialog) {
         AddToPlaylistDialog(container, selectedTracks) { playlistDialog = false }
     }
+
+    PreloadTrackCovers(tracks = tracks, size = 48.dp)
 
     Column(modifier = Modifier.fillMaxSize()) {
         androidx.compose.animation.AnimatedVisibility(visible = selectionMode) {

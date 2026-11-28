@@ -3,6 +3,7 @@ package com.fusionlab.fusionmusic
 import android.content.Context
 import com.fusionlab.fusionmusic.core.util.AppLog
 import com.fusionlab.fusionmusic.data.config.ConfigRepository
+import com.fusionlab.fusionmusic.data.source.CatalogCache
 import com.fusionlab.fusionmusic.data.source.SourceRegistry
 import com.fusionlab.fusionmusic.data.store.LibraryStore
 import com.fusionlab.fusionmusic.data.store.SessionStore
@@ -30,6 +31,7 @@ class AppContainer(context: Context) {
         scope = appScope
     )
     val sourceRegistry: SourceRegistry by lazy { SourceRegistry(config, log) }
+    val catalogCache: CatalogCache = CatalogCache()
     val neteaseCatalog: com.fusionlab.fusionmusic.data.source.NeteaseCatalog by lazy {
         com.fusionlab.fusionmusic.data.source.NeteaseCatalog {
             sourceRegistry.getSource("wy") as? com.fusionlab.fusionmusic.data.source.NeteaseSource

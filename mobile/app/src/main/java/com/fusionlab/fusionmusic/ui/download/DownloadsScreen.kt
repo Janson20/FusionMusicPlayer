@@ -57,6 +57,7 @@ import com.fusionlab.fusionmusic.data.download.DownloadTask
 import com.fusionlab.fusionmusic.playback.PlaybackController
 import com.fusionlab.fusionmusic.ui.components.FusionCover
 import com.fusionlab.fusionmusic.ui.components.FusionEmptyState
+import com.fusionlab.fusionmusic.core.image.PreloadCovers
 import com.fusionlab.fusionmusic.ui.components.FusionPageSurface
 import com.fusionlab.fusionmusic.ui.components.FusionScreenHeader
 import java.io.File
@@ -79,6 +80,8 @@ fun DownloadsScreen(container: AppContainer) {
         }
         else -> tasks
     }
+    val coverUrls = remember(tasks.map { it.id }) { tasks.map { it.track.cover } }
+    PreloadCovers(urls = coverUrls, size = 48.dp)
 
     Column(modifier = Modifier.fillMaxSize()) {
         FusionScreenHeader(

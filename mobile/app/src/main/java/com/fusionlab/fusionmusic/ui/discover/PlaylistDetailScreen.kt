@@ -35,8 +35,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fusionlab.fusionmusic.AppContainer
 import com.fusionlab.fusionmusic.core.model.Track
+import com.fusionlab.fusionmusic.data.source.CachedContent
 import com.fusionlab.fusionmusic.data.source.NeteaseExtras
 import com.fusionlab.fusionmusic.data.source.NeteaseSource
+import com.fusionlab.fusionmusic.data.source.PlaylistContent
 import com.fusionlab.fusionmusic.data.source.PlaylistInfo
 import com.fusionlab.fusionmusic.playback.PlaybackController
 import com.fusionlab.fusionmusic.ui.components.AddToPlaylistDialog
@@ -48,6 +50,8 @@ import com.fusionlab.fusionmusic.ui.components.FusionLoadingState
 import com.fusionlab.fusionmusic.ui.components.FusionPageSurface
 import com.fusionlab.fusionmusic.ui.components.FusionSectionHeader
 import com.fusionlab.fusionmusic.ui.components.FusionSelectionBar
+import com.fusionlab.fusionmusic.core.image.PreloadCovers
+import com.fusionlab.fusionmusic.core.image.PreloadTrackCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
 import com.fusionlab.fusionmusic.ui.download.BatchDownloadButton
 import kotlinx.coroutines.Dispatchers
@@ -59,10 +63,15 @@ fun PlaylistDetailScreen(
     playlistId: String,
     onBack: () -> Unit
 ) {
-    var loading by remember { mutableStateOf(true) }
+    val cached: CachedContent<PlaylistContent>? =
+        remember(playlistId) { container.catalogCache.playlist(playlistId) }
+    val cachedTracks: List<Track> = remember(cached) {
+        cached?.value?.songs?.map { Track.fromMusicInfo(it) } ?: emptyList()
+    }
+    var loading by remember { mutableStateOf(cached == null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var meta by remember { mutableStateOf<PlaylistInfo?>(null) }
-    var tracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var meta by remember { mutableStateOf(cached?.value?.info) }
+    var tracks by remember { mutableStateOf(cachedTracks) }
     var selectedUids by remember { mutableStateOf<Set<String>>(emptySet()) }
     var playlistDialog by remember { mutableStateOf(false) }
     var reloadToken by remember { mutableIntStateOf(0) }
@@ -82,7 +91,11 @@ fun PlaylistDetailScreen(
     }
 
     LaunchedEffect(playlistId, reloadToken) {
-        loading = true
+        if (reloadToken == 0 && cached != null && cached.isFresh()) {
+            return@LaunchedEffect
+        }
+        val hasContent = meta != null || tracks.isNotEmpty()
+        if (!hasContent) loading = true
         error = null
         val result = withContext(Dispatchers.IO) {
             val source = container.sourceRegistry.getSource("wy") as? NeteaseSource
@@ -96,10 +109,16 @@ fun PlaylistDetailScreen(
             }
         }
         if (result == null) {
-            error = "歌单加载失败"
+            if (!hasContent) error = "歌单加载失败"
         } else {
             meta = result.first
             tracks = result.second.map { Track.fromMusicInfo(it) }
+            if (result.first != null || result.second.isNotEmpty()) {
+                container.catalogCache.putPlaylist(
+                    playlistId,
+                    PlaylistContent(info = result.first, songs = result.second)
+                )
+            }
         }
         loading = false
     }
@@ -123,35 +142,41 @@ fun PlaylistDetailScreen(
                     )
                 }
                 when {
-                    loading -> FusionLoadingState(message = "正在打开歌单…")
-                    error != null -> FusionErrorState(
+                    loading && meta == null && tracks.isEmpty() ->
+                        FusionLoadingState(message = "正在打开歌单…")
+                    error != null && meta == null && tracks.isEmpty() -> FusionErrorState(
                         message = error ?: "加载失败",
                         onRetry = { reloadToken += 1 }
                     )
-                    meta == null -> FusionEmptyState(
+                    meta == null && tracks.isEmpty() -> FusionEmptyState(
                         title = "没有找到这个歌单",
                         message = "它可能已被删除，或者当前账号没有访问权限。",
                         icon = Icons.AutoMirrored.Outlined.PlaylistPlay
                     )
                     else -> {
-                        val info = meta ?: return@Column
+                        val info = meta
+                        val heroCovers = remember(info?.cover) { listOfNotNull(info?.cover) }
+                        PreloadCovers(urls = heroCovers, size = 104.dp)
+                        PreloadTrackCovers(tracks = tracks, size = 48.dp)
                         LazyColumn(
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(bottom = 28.dp)
                         ) {
-                            item {
-                                PlaylistHero(
-                                    info = info,
-                                    tracks = tracks,
-                                    onPlayAll = {
-                                        if (tracks.isNotEmpty()) {
-                                            PlaybackController.playTracks(context, tracks, 0)
+                            if (info != null) {
+                                item {
+                                    PlaylistHero(
+                                        info = info,
+                                        tracks = tracks,
+                                        onPlayAll = {
+                                            if (tracks.isNotEmpty()) {
+                                                PlaybackController.playTracks(context, tracks, 0)
+                                            }
+                                        },
+                                        batchDownload = {
+                                            BatchDownloadButton(container, tracks)
                                         }
-                                    },
-                                    batchDownload = {
-                                        BatchDownloadButton(container, tracks)
-                                    }
-                                )
+                                    )
+                                }
                             }
                             item {
                                 FusionSectionHeader("歌曲")

@@ -26,6 +26,7 @@ import com.fusionlab.fusionmusic.core.model.MusicInfo
 import com.fusionlab.fusionmusic.core.model.Track
 import com.fusionlab.fusionmusic.data.source.NeteaseExtras
 import com.fusionlab.fusionmusic.data.source.NeteaseSource
+import com.fusionlab.fusionmusic.data.source.RoamContent
 import com.fusionlab.fusionmusic.playback.PlaybackController
 import com.fusionlab.fusionmusic.ui.components.FusionEmptyState
 import com.fusionlab.fusionmusic.ui.components.FusionErrorState
@@ -33,32 +34,44 @@ import com.fusionlab.fusionmusic.ui.components.FusionLoadingState
 import com.fusionlab.fusionmusic.ui.components.FusionPageSurface
 import com.fusionlab.fusionmusic.ui.components.FusionScreenHeader
 import com.fusionlab.fusionmusic.ui.components.FusionSectionHeader
+import com.fusionlab.fusionmusic.core.image.PreloadTrackCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
 fun RoamScreen(container: AppContainer) {
-    var loading by remember { mutableStateOf(true) }
+    val cached = remember { container.catalogCache.roam() }
+    var loading by remember { mutableStateOf(cached == null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var items by remember { mutableStateOf<List<Pair<MusicInfo, String>>>(emptyList()) }
+    var items by remember {
+        mutableStateOf<List<Pair<MusicInfo, String>>>(cached?.value?.items ?: emptyList())
+    }
     var reloadToken by remember { mutableStateOf(0) }
     val context = LocalContext.current
     val tracks = remember(items) {
         items.map { pair -> Track.fromMusicInfo(pair.first).apply { reason = pair.second } }
     }
+    PreloadTrackCovers(tracks = tracks, size = 48.dp)
 
     LaunchedEffect(reloadToken) {
-        loading = true
+        if (reloadToken == 0 && cached != null && cached.isFresh()) {
+            return@LaunchedEffect
+        }
+        val hasContent = items.isNotEmpty()
+        if (!hasContent) loading = true
         error = null
         val result = withContext(Dispatchers.IO) {
             val source = container.sourceRegistry.getSource("wy") as? NeteaseSource
             if (source == null) null else NeteaseExtras(source).roamBatch(15)
         }
         if (result == null) {
-            error = "漫游加载失败"
+            if (!hasContent) error = "漫游加载失败"
         } else {
             items = result
+            if (result.isNotEmpty()) {
+                container.catalogCache.putRoam(RoamContent(result))
+            }
         }
         loading = false
     }
@@ -75,8 +88,11 @@ fun RoamScreen(container: AppContainer) {
         )
         FusionPageSurface(modifier = Modifier.weight(1f)) {
             when {
-                loading -> FusionLoadingState(message = "正在寻找新的方向…")
-                error != null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                loading && tracks.isEmpty() -> FusionLoadingState(message = "正在寻找新的方向…")
+                error != null && tracks.isEmpty() -> Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
                     FusionErrorState(message = error ?: "加载失败", onRetry = { reloadToken += 1 })
                 }
                 tracks.isEmpty() -> FusionEmptyState(

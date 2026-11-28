@@ -52,6 +52,7 @@ import com.fusionlab.fusionmusic.ui.components.FusionLoadingState
 import com.fusionlab.fusionmusic.ui.components.FusionPageSurface
 import com.fusionlab.fusionmusic.ui.components.FusionScreenHeader
 import com.fusionlab.fusionmusic.ui.components.FusionSelectionBar
+import com.fusionlab.fusionmusic.core.image.PreloadCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
 import com.fusionlab.fusionmusic.ui.download.BatchDownloadButton
 
@@ -67,6 +68,7 @@ fun SearchScreen(container: AppContainer) {
     )
     val context = LocalContext.current
     val tracks = vm.tracks()
+    val coverUrls = remember(vm.groups, vm.selectedSource) { tracks.map { it.cover } }
     var selectedUids by remember { mutableStateOf<Set<String>>(emptySet()) }
     var playlistDialog by remember { mutableStateOf(false) }
     val selectionMode = selectedUids.isNotEmpty()
@@ -82,6 +84,8 @@ fun SearchScreen(container: AppContainer) {
     if (playlistDialog) {
         AddToPlaylistDialog(container, selectedTracks) { playlistDialog = false }
     }
+
+    PreloadCovers(urls = coverUrls, size = 48.dp)
 
     Column(modifier = Modifier.fillMaxSize()) {
         FusionScreenHeader(

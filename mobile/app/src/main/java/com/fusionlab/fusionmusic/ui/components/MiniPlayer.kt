@@ -20,20 +20,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.fusionlab.fusionmusic.playback.PlaybackSnapshot
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fusionlab.fusionmusic.playback.PlaybackRepository
 import com.fusionlab.fusionmusic.ui.theme.FusionDimens
 
 @Composable
 fun MiniPlayer(
-    snapshot: PlaybackSnapshot,
+    repository: PlaybackRepository,
     onOpen: () -> Unit,
     onToggle: () -> Unit,
     onNext: () -> Unit
 ) {
+    // 只让迷你播放器自己订阅进度，避免主页面每 250ms 重组整个 NavHost。
+    val snapshot by repository.snapshot.collectAsStateWithLifecycle()
     val track = snapshot.current ?: return
     Surface(
         modifier = Modifier.fillMaxWidth(),
