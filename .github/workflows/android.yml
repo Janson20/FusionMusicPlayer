@@ -50,6 +50,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - uses: android-actions/setup-android@v3
+        with:
+          # 新版 cmdline-tools 已移除旧的 tools 包；默认值会触发
+          # "Failed to find package 'tools'"。这里只让 action 装 platform-tools，
+          # 下面的 sdkmanager 再装本项目需要的 platforms/build-tools。
+          packages: "platform-tools"
 
       - name: Install Android SDK packages
         run: |
