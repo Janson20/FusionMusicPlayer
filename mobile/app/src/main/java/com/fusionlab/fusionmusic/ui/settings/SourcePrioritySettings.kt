@@ -5,6 +5,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,24 +33,19 @@ fun SourcePrioritySettings(container: AppContainer, revision: Long) {
         mutableStateOf((saved + known.filterNot { saved.contains(it) }).distinct())
     }
     val names = SourceRegistryMeta.SOURCE_META.associate { it.id to it.name }
-    Column {
-        Text(
-            "越靠前越优先参与搜索排序与跨源兜底。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SettingsInfo("越靠前越优先参与搜索排序与跨源兜底。")
         for ((index, id) in order.withIndex()) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    (index + 1).toString() + ". " + (names[id] ?: id),
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = (index + 1).toString() + ". " + (names[id] ?: id),
+                    style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(
+                IconButton(
                     enabled = index > 0,
                     onClick = {
                         val next = order.toMutableList()
@@ -54,8 +54,10 @@ fun SourcePrioritySettings(container: AppContainer, revision: Long) {
                         order = next
                         config.setStringList("sources.priority", next)
                     }
-                ) { Text("上移") }
-                TextButton(
+                ) {
+                    Icon(Icons.Outlined.ArrowUpward, contentDescription = "上移")
+                }
+                IconButton(
                     enabled = index < order.lastIndex,
                     onClick = {
                         val next = order.toMutableList()
@@ -64,12 +66,14 @@ fun SourcePrioritySettings(container: AppContainer, revision: Long) {
                         order = next
                         config.setStringList("sources.priority", next)
                     }
-                ) { Text("下移") }
+                ) {
+                    Icon(Icons.Outlined.ArrowDownward, contentDescription = "下移")
+                }
             }
         }
         Row(
             horizontalArrangement = Arrangement.End,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
         ) {
             TextButton(onClick = {
                 val next = known.toList()

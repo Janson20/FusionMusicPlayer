@@ -21,14 +21,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,8 +43,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -52,6 +54,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.fusionlab.fusionmusic.AppContainer
 import com.fusionlab.fusionmusic.data.account.DesktopLoginCandidate
+import com.fusionlab.fusionmusic.ui.components.FusionDetailScaffold
+import com.fusionlab.fusionmusic.ui.components.FusionEmptyState
+import com.fusionlab.fusionmusic.ui.components.FusionPageSurface
 import kotlinx.coroutines.launch
 
 /**
@@ -70,7 +75,10 @@ fun DesktopScanScreen(
     val account = container.account
     val state by account.snapshot.collectAsState()
     var granted by remember {
-        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+        )
     }
     var cameraError by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -81,7 +89,9 @@ fun DesktopScanScreen(
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { value ->
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { value ->
         granted = value
     }
 
@@ -91,7 +101,10 @@ fun DesktopScanScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -173,93 +186,113 @@ fun DesktopScanScreen(
         )
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack, enabled = !busy) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
-            }
-            Text("从电脑扫码", style = MaterialTheme.typography.titleLarge)
-        }
-
-        if (!granted) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(48.dp))
-                    Text("需要相机权限", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "扫描电脑上显示的登录二维码需要访问相机。App 不保存相机画面，也不会把画面上传。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+    FusionDetailScaffold(
+        title = "从电脑扫码",
+        onBack = { if (!busy) onBack() }
+    ) { padding ->
+        FusionPageSurface(modifier = Modifier.padding(padding)) {
+            if (!granted) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    FusionEmptyState(
+                        title = "需要相机权限",
+                        message = "扫描电脑上显示的登录二维码需要访问相机。App 不保存相机画面，也不会把画面上传。",
+                        icon = Icons.Outlined.CameraAlt,
+                        action = {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Button(onClick = {
+                                    permissionLauncher.launch(Manifest.permission.CAMERA)
+                                }) {
+                                    Text("允许使用相机")
+                                }
+                                TextButton(onClick = { openAppSettings(context) }) {
+                                    Text("打开系统设置")
+                                }
+                            }
+                        }
                     )
-                    Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
-                        Text("允许使用相机")
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(Color.Black)
+                    ) {
+                        QrCameraPreview(
+                            scanKey = scanKey,
+                            onQr = { accept(it) },
+                            onFailure = { cameraError = it }
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(248.dp)
+                                .border(2.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(24.dp))
+                        )
+                        Surface(
+                            modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp),
+                            shape = MaterialTheme.shapes.small,
+                            color = Color.Black.copy(alpha = 0.55f),
+                            contentColor = Color.White
+                        ) {
+                            Text(
+                                text = "将电脑上的二维码放入框内",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            )
+                        }
+                        if (busy) {
+                            Box(
+                                modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    CircularProgressIndicator(color = Color.White)
+                                    Text(
+                                        text = "正在验证…",
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.padding(top = 12.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
-                    TextButton(onClick = { openAppSettings(context) }) { Text("打开系统设置") }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow
+                    ) {
+                        Column(modifier = Modifier.padding(20.dp)) {
+                            val message = errorText ?: cameraError
+                            if (message != null) {
+                                Text(
+                                    text = message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error,
+                                    textAlign = TextAlign.Start
+                                )
+                                TextButton(onClick = {
+                                    errorText = null
+                                    cameraError = null
+                                    scanKey += 1
+                                }) { Text("重新扫描") }
+                            } else {
+                                Text(
+                                    text = "二维码 180 秒内有效，且只能使用一次。请确保手机与电脑在同一 Wi-Fi。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
             }
-            return@Column
-        }
-
-        Box(modifier = Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
-            QrCameraPreview(
-                scanKey = scanKey,
-                onQr = { accept(it) },
-                onFailure = { cameraError = it }
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(248.dp)
-                    .border(2.dp, Color.White, RoundedCornerShape(18.dp))
-            )
-            Text(
-                "将电脑上的二维码放入框内",
-                color = Color.White,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp)
-            )
-            if (busy) {
-                Box(
-                    modifier = Modifier.fillMaxSize().background(Color(0x99000000)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = Color.White)
-                }
-            }
-        }
-
-        val message = errorText ?: cameraError
-        if (message != null) {
-            Text(
-                message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-            )
-            TextButton(
-                onClick = {
-                    errorText = null
-                    cameraError = null
-                    scanKey += 1
-                },
-                modifier = Modifier.padding(horizontal = 8.dp)
-            ) { Text("重新扫描") }
-        } else {
-            Text(
-                "请使用电脑上的「手机扫码登录」二维码。二维码 180 秒内有效，且只能使用一次。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-            )
         }
     }
 }
-
 
 private fun openAppSettings(context: Context) {
     try {

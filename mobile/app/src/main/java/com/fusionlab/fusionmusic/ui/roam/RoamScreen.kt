@@ -1,18 +1,15 @@
 package com.fusionlab.fusionmusic.ui.roam
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +27,12 @@ import com.fusionlab.fusionmusic.core.model.Track
 import com.fusionlab.fusionmusic.data.source.NeteaseExtras
 import com.fusionlab.fusionmusic.data.source.NeteaseSource
 import com.fusionlab.fusionmusic.playback.PlaybackController
+import com.fusionlab.fusionmusic.ui.components.FusionEmptyState
+import com.fusionlab.fusionmusic.ui.components.FusionErrorState
+import com.fusionlab.fusionmusic.ui.components.FusionLoadingState
+import com.fusionlab.fusionmusic.ui.components.FusionPageSurface
+import com.fusionlab.fusionmusic.ui.components.FusionScreenHeader
+import com.fusionlab.fusionmusic.ui.components.FusionSectionHeader
 import com.fusionlab.fusionmusic.ui.components.TrackRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -41,7 +44,9 @@ fun RoamScreen(container: AppContainer) {
     var items by remember { mutableStateOf<List<Pair<MusicInfo, String>>>(emptyList()) }
     var reloadToken by remember { mutableStateOf(0) }
     val context = LocalContext.current
-    val tracks = remember(items) { items.map { pair -> Track.fromMusicInfo(pair.first).apply { reason = pair.second } } }
+    val tracks = remember(items) {
+        items.map { pair -> Track.fromMusicInfo(pair.first).apply { reason = pair.second } }
+    }
 
     LaunchedEffect(reloadToken) {
         loading = true
@@ -59,29 +64,43 @@ fun RoamScreen(container: AppContainer) {
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("漫游", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-            IconButton(onClick = { reloadToken += 1 }) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "换一批")
+        FusionScreenHeader(
+            title = "漫游",
+            subtitle = "沿着一条陌生的听歌线索走一小段",
+            actions = {
+                IconButton(onClick = { reloadToken += 1 }) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = "换一批")
+                }
             }
-        }
-        when {
-            loading -> CircularProgressIndicator(modifier = Modifier.padding(24.dp))
-            error != null -> Text(error ?: "", modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.error)
-            tracks.isEmpty() -> Text("暂时没有推荐", modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                itemsIndexed(tracks, key = { _, track -> track.uid }) { index, track ->
-                    TrackRow(
-                        track = track,
-                        onPlay = { PlaybackController.playTracks(context, tracks, index) },
-                        onPlayNext = { container.playbackRepository.insertNext(track) },
-                        onAddToQueue = { container.playbackRepository.appendToQueue(track) },
-                        onFavorite = { container.library.toggleFavorite(track) },
-                        onDownload = { container.downloadRepository.requestDownload(track) }
-                    )
+        )
+        FusionPageSurface(modifier = Modifier.weight(1f)) {
+            when {
+                loading -> FusionLoadingState(message = "正在寻找新的方向…")
+                error != null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    FusionErrorState(message = error ?: "加载失败", onRetry = { reloadToken += 1 })
+                }
+                tracks.isEmpty() -> FusionEmptyState(
+                    title = "暂时没有推荐",
+                    message = "换一批试试，或者先登录网易云账号。"
+                )
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 28.dp)
+                ) {
+                    item {
+                        FusionSectionHeader("本批推荐")
+                    }
+                    itemsIndexed(tracks, key = { _, track -> track.uid }) { index, track ->
+                        TrackRow(
+                            track = track,
+                            showReason = true,
+                            onPlay = { PlaybackController.playTracks(context, tracks, index) },
+                            onPlayNext = { container.playbackRepository.insertNext(track) },
+                            onAddToQueue = { container.playbackRepository.appendToQueue(track) },
+                            onFavorite = { container.library.toggleFavorite(track) },
+                            onDownload = { container.downloadRepository.requestDownload(track) }
+                        )
+                    }
                 }
             }
         }

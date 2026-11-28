@@ -25,11 +25,9 @@ fun UpdateSettings(container: AppContainer) {
     val state by repository.state.collectAsState()
     val release = state.release
 
-    ExtraSection("更新")
-    Text(
-        "当前版本 " + state.currentVersion + (if (state.canAutoInstall) "" else "（调试构建不支持应用内安装）"),
-        style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(horizontal = 16.dp)
+    SettingsSubheader("版本")
+    SettingsInfo(
+        "当前版本 " + state.currentVersion + (if (state.canAutoInstall) "" else "（调试构建不支持应用内安装）")
     )
     if (state.statusText.isNotBlank()) {
         Text(
@@ -66,10 +64,7 @@ fun UpdateSettings(container: AppContainer) {
             )
         }
     }
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
-    ) {
+    SettingsActionRow {
         TextButton(enabled = !state.busy, onClick = { repository.check() }) { Text("检查更新") }
         when {
             state.phase == UpdatePhase.AVAILABLE || state.phase == UpdatePhase.FAILED -> {
@@ -89,7 +84,7 @@ fun UpdateSettings(container: AppContainer) {
             TextButton(onClick = { repository.skipCurrent() }) { Text("跳过此版本") }
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(horizontal = 12.dp)) {
+    SettingsActionRow {
         TextButton(onClick = { repository.openReleasePage() }) { Text("打开发布页") }
         if (state.error.isNotBlank() && state.phase == UpdatePhase.FAILED) {
             TextButton(onClick = { repository.clearError() }) { Text("清除错误") }
@@ -105,12 +100,8 @@ fun UpdateSettings(container: AppContainer) {
         "预发布版本默认不推荐给普通用户",
         config.getBoolean("update.include_prerelease", false)
     ) { config.setBoolean("update.include_prerelease", it) }
-    Text(
-        "检查间隔",
-        style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
+    SettingsLabel("检查间隔")
+    SettingsActionRow {
         for (hours in listOf(6, 24, 72, 168)) {
             val label = when (hours) {
                 6 -> "6 小时"
@@ -123,10 +114,5 @@ fun UpdateSettings(container: AppContainer) {
             }
         }
     }
-    Text(
-        "下载完成后必须通过服务端 SHA-256 校验才允许安装；校验文件缺失时不会自动安装。",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-    )
+    SettingsInfo("下载完成后必须通过服务端 SHA-256 校验才允许安装；校验文件缺失时不会自动安装。")
 }

@@ -1,8 +1,9 @@
 package com.fusionlab.fusionmusic.ui.discover
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,14 +13,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,11 +32,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.fusionlab.fusionmusic.AppContainer
 import com.fusionlab.fusionmusic.core.model.MusicInfo
 import com.fusionlab.fusionmusic.core.model.Track
@@ -42,6 +43,13 @@ import com.fusionlab.fusionmusic.data.source.NeteaseExtras
 import com.fusionlab.fusionmusic.data.source.NeteaseSource
 import com.fusionlab.fusionmusic.data.source.ToplistInfo
 import com.fusionlab.fusionmusic.playback.PlaybackController
+import com.fusionlab.fusionmusic.ui.components.FusionCover
+import com.fusionlab.fusionmusic.ui.components.FusionEmptyState
+import com.fusionlab.fusionmusic.ui.components.FusionErrorState
+import com.fusionlab.fusionmusic.ui.components.FusionLoadingState
+import com.fusionlab.fusionmusic.ui.components.FusionPageSurface
+import com.fusionlab.fusionmusic.ui.components.FusionScreenHeader
+import com.fusionlab.fusionmusic.ui.components.FusionSectionHeader
 import com.fusionlab.fusionmusic.ui.components.TrackRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -82,116 +90,179 @@ fun DiscoverScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("发现音乐", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-            IconButton(onClick = { reloadToken += 1 }) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "刷新")
+        FusionScreenHeader(
+            title = "发现音乐",
+            subtitle = "每日推荐、排行榜与新歌",
+            actions = {
+                IconButton(onClick = { reloadToken += 1 }) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = "刷新")
+                }
+            }
+        )
+        FusionPageSurface(modifier = Modifier.weight(1f)) {
+            when {
+                loading -> FusionLoadingState(message = "正在整理今日推荐…")
+                error != null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    FusionErrorState(message = error ?: "加载失败", onRetry = { reloadToken += 1 })
+                }
+                playlists.isEmpty() && newSongs.isEmpty() && toplists.isEmpty() -> FusionEmptyState(
+                    title = "今天还没有推荐",
+                    message = "检查网络后重新刷新，或者先去搜索想听的歌。"
+                )
+                else -> DiscoverList(
+                    container = container,
+                    playlists = playlists,
+                    newSongs = newSongs,
+                    toplists = toplists,
+                    context = context,
+                    onOpenPlaylist = onOpenPlaylist
+                )
             }
         }
-        if (loading) {
-            CircularProgressIndicator(modifier = Modifier.padding(24.dp))
-            return@Column
-        }
-        if (error != null) {
-            Text(error ?: "", modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.error)
-            return@Column
-        }
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            if (playlists.isNotEmpty()) {
-                item {
-                    Text(
-                        "推荐歌单",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
-                item {
-                    LazyRow(
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(playlists, key = { it.id }) { playlist ->
-                            Column(
-                                modifier = Modifier.size(width = 140.dp, height = 190.dp)
-                                    .clickable { onOpenPlaylist(playlist.id) }
-                            ) {
-                                AsyncImage(
-                                    model = playlist.cover,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(140.dp).clip(RoundedCornerShape(10.dp))
-                                )
-                                Text(
-                                    playlist.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 4.dp)
-                                )
-                                Text(
-                                    playlist.trackCount.toString() + " 首",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
+    }
+}
+
+@Composable
+private fun DiscoverList(
+    container: AppContainer,
+    playlists: List<DiscoverPlaylist>,
+    newSongs: List<MusicInfo>,
+    toplists: List<ToplistInfo>,
+    context: android.content.Context,
+    onOpenPlaylist: (String) -> Unit
+) {
+    val tracks = remember(newSongs) { newSongs.map { Track.fromMusicInfo(it) } }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 28.dp)
+    ) {
+        if (playlists.isNotEmpty()) {
+            item { FusionSectionHeader("推荐歌单") }
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(playlists, key = { it.id }) { playlist ->
+                        PlaylistCard(playlist = playlist, onClick = { onOpenPlaylist(playlist.id) })
                     }
                 }
             }
-            if (toplists.isNotEmpty()) {
-                item {
-                    Text(
-                        "排行榜",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
-                items(toplists, key = { it.id }) { toplist ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable { onOpenPlaylist(toplist.id) }
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AsyncImage(
-                            model = toplist.cover,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(6.dp))
-                        )
-                        Column(modifier = Modifier.padding(start = 12.dp)) {
-                            Text(toplist.name, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                toplist.updateFrequency,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+        }
+        if (toplists.isNotEmpty()) {
+            item { FusionSectionHeader("排行榜") }
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(toplists, key = { it.id }) { toplist ->
+                        ToplistCard(toplist = toplist, onClick = { onOpenPlaylist(toplist.id) })
                     }
                 }
             }
-            if (newSongs.isNotEmpty()) {
-                item {
-                    Text(
-                        "最新音乐",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
-                val tracks = newSongs.map { Track.fromMusicInfo(it) }
-                itemsIndexed(tracks, key = { _, track -> track.uid }) { index, track ->
-                    TrackRow(
-                        track = track,
-                        onPlay = { PlaybackController.playTracks(context, tracks, index) },
-                        onPlayNext = { container.playbackRepository.insertNext(track) },
-                        onAddToQueue = { container.playbackRepository.appendToQueue(track) },
-                        onFavorite = { container.library.toggleFavorite(track) },
-                        onDownload = { container.downloadRepository.requestDownload(track) }
-                    )
-                }
+        }
+        if (tracks.isNotEmpty()) {
+            item {
+                FusionSectionHeader(
+                    title = "最新音乐",
+                    action = {
+                        TextButton(onClick = {
+                            PlaybackController.playTracks(context, tracks, 0)
+                        }) {
+                            Icon(Icons.Outlined.PlayArrow, contentDescription = null)
+                            Text("播放全部")
+                        }
+                    }
+                )
             }
+            itemsIndexed(tracks, key = { _, track -> track.uid }) { index, track ->
+                TrackRow(
+                    track = track,
+                    onPlay = { PlaybackController.playTracks(context, tracks, index) },
+                    onPlayNext = { container.playbackRepository.insertNext(track) },
+                    onAddToQueue = { container.playbackRepository.appendToQueue(track) },
+                    onFavorite = { container.library.toggleFavorite(track) },
+                    onDownload = { container.downloadRepository.requestDownload(track) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistCard(
+    playlist: DiscoverPlaylist,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .size(width = 148.dp, height = 214.dp)
+            .clip(MaterialTheme.shapes.medium),
+        onClick = onClick,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Column(modifier = Modifier.padding(8.dp)) {
+            FusionCover(
+                url = playlist.cover,
+                size = 132.dp,
+                shape = MaterialTheme.shapes.small,
+                contentDescription = playlist.name
+            )
+            Text(
+                text = playlist.name,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            Text(
+                text = playlist.trackCount.toString() + " 首",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToplistCard(
+    toplist: ToplistInfo,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .size(width = 132.dp, height = 190.dp)
+            .clip(MaterialTheme.shapes.medium),
+        onClick = onClick,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Column(modifier = Modifier.padding(8.dp)) {
+            FusionCover(
+                url = toplist.cover,
+                size = 116.dp,
+                shape = MaterialTheme.shapes.small,
+                contentDescription = toplist.name
+            )
+            Text(
+                text = toplist.name,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            Text(
+                text = toplist.updateFrequency,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

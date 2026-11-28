@@ -3,80 +3,140 @@ package com.fusionlab.fusionmusic.ui.download
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.core.content.FileProvider
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fusionlab.fusionmusic.AppContainer
 import com.fusionlab.fusionmusic.core.model.Track
 import com.fusionlab.fusionmusic.core.model.qualityLabel
 import com.fusionlab.fusionmusic.data.download.DownloadTask
 import com.fusionlab.fusionmusic.playback.PlaybackController
+import com.fusionlab.fusionmusic.ui.components.FusionCover
+import com.fusionlab.fusionmusic.ui.components.FusionEmptyState
+import com.fusionlab.fusionmusic.ui.components.FusionPageSurface
+import com.fusionlab.fusionmusic.ui.components.FusionScreenHeader
 import java.io.File
+
+private const val FILTER_ALL = 0
+private const val FILTER_RUNNING = 1
+private const val FILTER_DONE = 2
+private const val FILTER_FAILED = 3
 
 @Composable
 fun DownloadsScreen(container: AppContainer) {
     val repository = container.downloadRepository
     val tasks by repository.tasks.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    var filter by rememberSaveable { mutableStateOf(FILTER_ALL) }
+    val filtered = when (filter) {
+        FILTER_RUNNING -> tasks.filter { it.running }
+        FILTER_DONE -> tasks.filter { it.status == DownloadTask.STATUS_DONE }
+        FILTER_FAILED -> tasks.filter {
+            it.status == DownloadTask.STATUS_FAILED || it.status == DownloadTask.STATUS_CANCELED
+        }
+        else -> tasks
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("下载", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-            TextButton(onClick = { repository.clearFinished() }) { Text("清空已完成") }
-        }
-        if (tasks.isEmpty()) {
-            Text(
-                "还没有下载任务。歌曲菜单里的「下载」会出现在这里。",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(24.dp)
-            )
-        } else {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(tasks, key = { it.id }) { task ->
-                    DownloadRow(
-                        task = task,
-                        onCancel = { repository.cancel(task.id) },
-                        onRetry = { repository.retry(task.id) },
-                        onRemove = { repository.remove(task.id) },
-                        onOpen = { openDownloaded(context, task.targetPath) },
-                        onPlay = {
-                            if (task.status == DownloadTask.STATUS_DONE && task.targetPath.isNotBlank()) {
-                                val local = Track(
-                                    source = Track.LOCAL_SOURCE,
-                                    songmid = task.targetPath,
-                                    name = task.track.name,
-                                    singer = task.track.singer,
-                                    album = task.track.album,
-                                    interval = task.track.interval,
-                                    cover = task.track.cover,
-                                    path = task.targetPath
-                                )
-                                PlaybackController.playTracks(context, listOf(local), 0)
+        FusionScreenHeader(
+            title = "下载",
+            subtitle = "离线缓存与任务状态",
+            actions = {
+                IconButton(
+                    onClick = { repository.clearFinished() },
+                    enabled = tasks.any { it.status == DownloadTask.STATUS_DONE }
+                ) {
+                    Icon(Icons.Outlined.DeleteSweep, contentDescription = "清空已完成")
+                }
+            }
+        )
+        FusionPageSurface(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                PrimaryTabRow(
+                    selectedTabIndex = filter,
+                    containerColor = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    divider = {}
+                ) {
+                    listOf("全部", "进行中", "已完成", "失败").forEachIndexed { index, label ->
+                        Tab(
+                            selected = filter == index,
+                            onClick = { filter = index },
+                            text = { Text(label, style = MaterialTheme.typography.labelLarge) }
+                        )
+                    }
+                }
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    if (filtered.isEmpty()) {
+                        FusionEmptyState(
+                            title = if (tasks.isEmpty()) "还没有下载任务" else "这个分组是空的",
+                            message = if (tasks.isEmpty()) {
+                                "歌曲菜单里的「下载」会出现在这里。"
                             } else {
-                                Toast.makeText(context, "文件还没下载完成", Toast.LENGTH_SHORT).show()
+                                "切换到「全部」查看其他下载任务。"
+                            },
+                            icon = Icons.Outlined.Download
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)
+                        ) {
+                            items(filtered, key = { it.id }) { task ->
+                                DownloadCard(
+                                    task = task,
+                                    onCancel = { repository.cancel(task.id) },
+                                    onRetry = { repository.retry(task.id) },
+                                    onRemove = { repository.remove(task.id) },
+                                    onOpen = { openDownloaded(container, task.targetPath) },
+                                    onPlay = { playDownloaded(container, task) }
+                                )
                             }
                         }
-                    )
+                    }
                 }
             }
         }
@@ -84,7 +144,7 @@ fun DownloadsScreen(container: AppContainer) {
 }
 
 @Composable
-private fun DownloadRow(
+private fun DownloadCard(
     task: DownloadTask,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
@@ -92,58 +152,139 @@ private fun DownloadRow(
     onOpen: () -> Unit,
     onPlay: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(task.track.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                Text(
-                    task.track.singer + " · " + statusText(task),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (task.status == DownloadTask.STATUS_FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+    var menuOpen by remember { mutableStateOf(false) }
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FusionCover(
+                    url = task.track.cover,
+                    size = 48.dp,
+                    shape = MaterialTheme.shapes.small,
+                    contentDescription = null
+                )
+                Column(
+                    modifier = Modifier.weight(1f).padding(start = 12.dp)
+                ) {
+                    Text(
+                        text = task.track.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = task.track.singer + " · " + statusText(task),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (task.status == DownloadTask.STATUS_FAILED) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                when {
+                    task.running -> TextButton(onClick = onCancel) { Text("取消") }
+                    task.status == DownloadTask.STATUS_DONE -> {
+                        FilledTonalButton(onClick = onPlay) {
+                            Icon(Icons.Outlined.PlayArrow, contentDescription = null)
+                            Text("播放")
+                        }
+                    }
+                    else -> TextButton(onClick = onRetry) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = null)
+                        Text("重试")
+                    }
+                }
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Outlined.MoreVert, contentDescription = "更多操作")
+                    }
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false }
+                    ) {
+                        if (task.status == DownloadTask.STATUS_DONE && task.targetPath.isNotBlank()) {
+                            DropdownMenuItem(
+                                text = { Text("用其他应用打开") },
+                                leadingIcon = {
+                                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null)
+                                },
+                                onClick = {
+                                    menuOpen = false
+                                    onOpen()
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("移除任务") },
+                            leadingIcon = {
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = null)
+                            },
+                            onClick = {
+                                menuOpen = false
+                                onRemove()
+                            }
+                        )
+                    }
+                }
+            }
+            if (task.running) {
+                val progress = if (task.total > 0) {
+                    (task.progress.toFloat() / task.total).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
             }
-            if (task.status == DownloadTask.STATUS_QUEUED || task.status == DownloadTask.STATUS_RUNNING) {
-                TextButton(onClick = onCancel) { Text("取消") }
-            } else if (task.status == DownloadTask.STATUS_DONE) {
-                TextButton(onClick = onPlay) { Text("播放") }
-                if (task.targetPath.isNotBlank()) {
-                    TextButton(onClick = onOpen) { Text("打开") }
-                }
-                TextButton(onClick = onRemove) { Text("移除") }
-            } else {
-                TextButton(onClick = onRetry) { Text("重试") }
-                TextButton(onClick = onRemove) { Text("移除") }
+            if (task.error.isNotBlank()) {
+                Text(
+                    text = task.error,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
             }
-        }
-        if (task.status == DownloadTask.STATUS_RUNNING || task.status == DownloadTask.STATUS_QUEUED) {
-            val progress = if (task.total > 0) (task.progress.toFloat() / task.total).coerceIn(0f, 1f) else 0f
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-            )
-        }
-        if (task.error.isNotBlank()) {
-            Text(
-                task.error,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-        }
-        if (task.warning.isNotBlank()) {
-            Text(
-                task.warning,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp)
-            )
+            if (task.warning.isNotBlank()) {
+                Text(
+                    text = task.warning,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
         }
     }
 }
 
-private fun openDownloaded(context: android.content.Context, path: String) {
+private fun playDownloaded(container: AppContainer, task: DownloadTask) {
+    if (task.status != DownloadTask.STATUS_DONE || task.targetPath.isBlank()) return
+    val local = Track(
+        source = Track.LOCAL_SOURCE,
+        songmid = task.targetPath,
+        name = task.track.name,
+        singer = task.track.singer,
+        album = task.track.album,
+        interval = task.track.interval,
+        cover = task.track.cover,
+        path = task.targetPath
+    )
+    val context = container.appContext
+    PlaybackController.playTracks(context, listOf(local), 0)
+}
+
+private fun openDownloaded(container: AppContainer, path: String) {
     if (path.isBlank()) return
+    val context = container.appContext
     try {
         val uri = if (path.startsWith("content://")) {
             Uri.parse(path)
@@ -167,7 +308,9 @@ private fun openDownloaded(context: android.content.Context, path: String) {
 private fun statusText(task: DownloadTask): String = when (task.status) {
     DownloadTask.STATUS_QUEUED -> "等待中"
     DownloadTask.STATUS_RUNNING -> "下载中 " + percent(task)
-    DownloadTask.STATUS_DONE -> "已完成 · " + (task.actualQuality.takeIf { it.isNotBlank() }?.let { qualityLabel(it) } ?: "未知音质")
+    DownloadTask.STATUS_DONE -> "已完成 · " + (
+        task.actualQuality.takeIf { it.isNotBlank() }?.let { qualityLabel(it) } ?: "未知音质"
+    )
     DownloadTask.STATUS_FAILED -> "失败"
     DownloadTask.STATUS_CANCELED -> "已取消"
     else -> task.status

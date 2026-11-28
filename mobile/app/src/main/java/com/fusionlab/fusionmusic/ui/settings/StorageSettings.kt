@@ -72,23 +72,15 @@ fun StorageSettings(container: AppContainer, revision: Long) {
         )
     }
 
-    ExtraSection("存储与缓存")
-    Text(
+    SettingsSubheader("缓存占用")
+    SettingsInfo(
         "封面 " + humanSize(coverBytes) + " · 歌词 " + humanSize(lyricBytes) +
-            " · 音频 " + humanSize(mediaBytes),
-        style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.padding(horizontal = 16.dp)
+            " · 音频 " + humanSize(mediaBytes)
     )
-    Text(
-        "下载临时文件 " + humanSize(downloadBytes) + " · 响度缓存 " + humanSize(loudnessBytes),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp)
+    SettingsInfo(
+        "下载临时文件 " + humanSize(downloadBytes) + " · 响度缓存 " + humanSize(loudnessBytes)
     )
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
-    ) {
+    SettingsActionRow {
         TextButton(onClick = {
             deleteDirectory(File(dataDir, "cache/cover"))
             deleteDirectory(File(dataDir, "cache/lyric"))
@@ -105,12 +97,8 @@ fun StorageSettings(container: AppContainer, revision: Long) {
         }) { Text("清临时/响度") }
     }
     val limit = config.getInt("storage.media_cache_limit_mb", 2048).coerceIn(128, 8192)
-    Text(
-        "音频缓存上限 " + limit + " MB",
-        style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
+    SettingsLabel("音频缓存上限 " + limit + " MB")
+    SettingsActionRow {
         for (mb in listOf(512, 1024, 2048, 4096)) {
             ExtraChoiceChip(mb.toString(), limit == mb) {
                 config.setInt("storage.media_cache_limit_mb", mb)
@@ -134,20 +122,14 @@ fun StorageSettings(container: AppContainer, revision: Long) {
         config.getBoolean("storage.cache_media", false)
     ) { config.setBoolean("storage.cache_media", it) }
 
-    ExtraSection("下载目录")
-    Text(
-        if (downloadPath.isBlank()) "系统媒体库 Music/FusionMusicPlayer" else displayTree(context, downloadPath),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp)
+    SettingsSubheader("下载目录")
+    SettingsInfo(
+        if (downloadPath.isBlank()) "系统媒体库 Music/FusionMusicPlayer" else displayTree(context, downloadPath)
     )
-    Text(
-        "Android 10 及以上通过系统媒体库写入，不需要存储权限；Android 9 及以下拒绝写入权限时会退到应用专属外部目录。",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+    SettingsInfo(
+        "Android 10 及以上通过系统媒体库写入，不需要存储权限；Android 9 及以下拒绝写入权限时会退到应用专属外部目录。"
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+    SettingsActionRow {
         TextButton(onClick = { treePicker.launch(null) }) { Text("选择目录") }
         TextButton(onClick = {
             downloadPath = ""
@@ -155,8 +137,8 @@ fun StorageSettings(container: AppContainer, revision: Long) {
         }) { Text("使用系统媒体库") }
     }
 
-    ExtraSection("日志与重置")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
+    SettingsSubheader("日志与重置")
+    SettingsActionRow {
         TextButton(onClick = {
             try {
                 val uri = FileProvider.getUriForFile(
@@ -176,12 +158,7 @@ fun StorageSettings(container: AppContainer, revision: Long) {
         }) { Text("分享日志") }
         TextButton(onClick = { resetOpen = true }) { Text("恢复默认设置") }
     }
-    Text(
-        "数据目录：" + dataDir.absolutePath,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-    )
+    SettingsInfo("数据目录：" + dataDir.absolutePath)
 }
 
 private fun displayTree(context: android.content.Context, value: String): String {

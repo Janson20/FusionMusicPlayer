@@ -1084,10 +1084,13 @@ FMCL 的音乐模块是 `customtkinter` + `pygame.mixer`，UI 约 4300 行不可
 扫码 / 短信 / Cookie 登录与加密凭据、SAF 本地音乐扫描与在线匹配、下载（音质降级、
 文件头/时长校验、标签/封面/歌词、MediaStore/SAF 落盘、批量下载）、音量均衡
 （EBU R128 / BS.1770-4）、自定义背景图与完整设置、GitHub Releases 自动更新
-（SHA-256 校验 + PackageInstaller）。
+（SHA-256 校验 + PackageInstaller）。Android 界面已按 Material 3 重构：品牌紫色完整色板、
+6 套强调色、自适应底部导航 / 平板侧栏、分组设置卡片、播放队列底部弹层，本地音乐并入
+「我的」页面。
 
-仍待完整设备回归（详见 [`mobile/README.md`](mobile/README.md)）：登录、下载、SAF 与
-音量均衡；当前已完成编译/打包，并在真机上冒烟过冷启动、播放、上一首/下一首和媒体通知。
+仍待完整设备回归（详见 [`mobile/README.md`](mobile/README.md)）：登录、下载、SAF、
+音量均衡与 Material 3 改版的横屏/平板/字体放大视觉验收；当前已完成编译/打包，并在真机上
+冒烟过冷启动、播放、上一首/下一首和媒体通知。
 
 构建使用 **GitHub Actions 手动触发**：`.github/workflows/android.yml` 只有
 `workflow_dispatch`，可选 debug/release、版本号、以及是否上传到 Release。release

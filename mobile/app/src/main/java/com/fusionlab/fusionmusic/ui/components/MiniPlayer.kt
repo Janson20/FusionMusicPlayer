@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,12 +22,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.fusionlab.fusionmusic.playback.PlaybackSnapshot
+import com.fusionlab.fusionmusic.ui.theme.FusionDimens
 
 @Composable
 fun MiniPlayer(
@@ -37,33 +37,46 @@ fun MiniPlayer(
     val track = snapshot.current ?: return
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f),
-        contentColor = MaterialTheme.colorScheme.onSurface
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 3.dp,
+        shadowElevation = 1.dp
     ) {
         Column {
             val progress = if (snapshot.durationMs > 0) {
                 (snapshot.positionMs.toFloat() / snapshot.durationMs.toFloat()).coerceIn(0f, 1f)
-            } else 0f
+            } else {
+                0f
+            }
             LinearProgressIndicator(
                 progress = { progress },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(2.dp),
                 color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                trackColor = MaterialTheme.colorScheme.surfaceVariant
             )
             Row(
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = FusionDimens.miniPlayerHeight)
+                    .clickable(onClick = onOpen)
+                    .padding(start = 10.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AsyncImage(
-                    model = track.cover.ifBlank { null },
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(42.dp).clip(RoundedCornerShape(6.dp))
+                FusionCover(
+                    url = track.cover,
+                    size = 46.dp,
+                    shape = MaterialTheme.shapes.small,
+                    contentDescription = "专辑封面"
                 )
-                Column(modifier = Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 12.dp)
+                ) {
                     Text(
                         text = track.name,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -75,13 +88,13 @@ fun MiniPlayer(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = onToggle) {
+                IconButton(onClick = onToggle, modifier = Modifier.size(FusionDimens.touchTarget)) {
                     Icon(
                         imageVector = if (snapshot.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                         contentDescription = if (snapshot.playing) "暂停" else "播放"
                     )
                 }
-                IconButton(onClick = onNext) {
+                IconButton(onClick = onNext, modifier = Modifier.size(FusionDimens.touchTarget)) {
                     Icon(Icons.Outlined.SkipNext, contentDescription = "下一首")
                 }
             }

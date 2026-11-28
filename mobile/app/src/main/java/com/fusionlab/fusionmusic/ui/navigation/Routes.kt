@@ -2,6 +2,11 @@ package com.fusionlab.fusionmusic.ui.navigation
 
 import android.net.Uri
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.LibraryMusic
@@ -13,18 +18,18 @@ import com.fusionlab.fusionmusic.R
 enum class TopDestination(
     val route: String,
     val labelRes: Int,
-    val icon: ImageVector
+    val icon: ImageVector,
+    val selectedIcon: ImageVector
 ) {
-    DISCOVER("discover", R.string.nav_discover, Icons.Outlined.Explore),
-    ROAM("roam", R.string.nav_roam, Icons.Outlined.Radio),
-    SEARCH("search", R.string.nav_search, Icons.Outlined.Search),
-    LIBRARY("library", R.string.nav_library, Icons.Outlined.LibraryMusic),
-    DOWNLOADS("downloads", R.string.nav_downloads, Icons.Outlined.Download)
+    DISCOVER("discover", R.string.nav_discover, Icons.Outlined.Explore, Icons.Filled.Explore),
+    ROAM("roam", R.string.nav_roam, Icons.Outlined.Radio, Icons.Filled.Radio),
+    SEARCH("search", R.string.nav_search, Icons.Outlined.Search, Icons.Filled.Search),
+    LIBRARY("library", R.string.nav_library, Icons.Outlined.LibraryMusic, Icons.Filled.LibraryMusic),
+    DOWNLOADS("downloads", R.string.nav_downloads, Icons.Outlined.Download, Icons.Filled.Download)
 }
 
 object Routes {
     const val NOW_PLAYING = "now_playing"
-    const val QUEUE = "queue"
     const val SETTINGS = "settings"
     const val LOGIN = "login"
     const val DESKTOP_SCAN = "desktop_scan"
