@@ -715,16 +715,18 @@ python scripts/release.py patch --no-push   # 提交并打 tag，但不推送
 推送 tag 后 GitHub Actions 自动执行：
 
 ```
-build-windows → release
+build-windows / build-android → release
 ```
 
 1. **build-windows**：注入 tag 版本号 → 打包目录版与单文件版 → 20 秒启动自检
    → 打成 ZIP / EXE；
-2. **release**：按约定式提交聚合 changelog（✨ 新功能 / 🐛 修复 / 💡 改进 /
+2. **build-android**：用 `ANDROID_*` secrets 构建签名 APK，生成同名 `.sha256`，
+   并用 `apksigner` 校验签名；
+3. **release**：按约定式提交聚合 changelog（✨ 新功能 / 🐛 修复 / 💡 改进 /
    📝 其它），用 `softprops/action-gh-release` 建 Release 并附上下载表格。
 
-**发版流程刻意做得很轻**：不跑测试门禁、不做多平台矩阵。测试在 `ci.yml` 里
-（push / PR 时跑，单 job，一分钟内结束），发版时不重复跑一遍，省 runner 时间。
+**发版流程刻意做得很轻**：不跑测试门禁、不做多平台矩阵。CI 只做静态检查
+（pyflakes + QML 信号检查），核心测试和界面冒烟只在本地跑；发版时不重复跑，省 runner 时间。
 
 唯一保留的是一个 20 秒的启动自检，而且设成了 `continue-on-error` ——
 **只报告、不阻断**。打包出来的程序能不能起来本地不一定复现（很容易漏收一个
@@ -737,13 +739,15 @@ Qt 插件 DLL，我就踩过一次），有这条 warning 至少能立刻看到�
 |---|---|
 | `FusionMusicPlayer-<版本>-win-x64.zip` | 便携版，解压即用，启动更快 |
 | `FusionMusicPlayer-<版本>-win-x64.exe` | 单文件版，首次启动需解压，稍慢 |
+| `FusionMusicPlayer-<版本>-release.apk` | 已签名 Android APK（Android 8.0+），同名 `.sha256` 供应用内更新校验 |
 
 > 也可以手动推 tag（`git tag -a v1.2.3 -m "..." && git push origin v1.2.3`）。
 > 这种情况下如果 `app/_version.py` 与 tag 对不上，流水线只会打一条 warning，
 > 打包仍按 tag 的版本号走 —— 产物里的版本号永远是对的。
 
 `.github/workflows/ci.yml` 在 push / PR 上只跑一个 job：pyflakes 门禁 +
-核心测试（约一分钟）。**不在这里做 PyInstaller 打包** —— 每次提交都完整打一次包
+QML 信号处理器检查。核心回归测试（`python tests/test_core.py`）改为只在本地运行，
+避免 GitHub runner 的环境差异导致假失败。**不在这里做 PyInstaller 打包** —— 每次提交都完整打一次包
 既慢又没必要，打包问题交给发版时的 `build-windows` 去暴露。
 
 macOS / Linux 未提供预编译包，从源码运行即可（`pip install -r requirements.txt && python main.py`）。

@@ -874,7 +874,7 @@ AppWindow {
                             value: settings.lyricFontSize
                             tooltipEnabled: true
                             text: Math.round(value) + " px"
-                            onMoved: settings.setInt("lyrics.font_size", Math.round(value))
+                            onMoved: function (value) { settings.setInt("lyrics.font_size", Math.round(value)) }
                         }
                         FluText {
                             Layout.alignment: Qt.AlignVCenter
@@ -1016,7 +1016,7 @@ AppWindow {
                             value: settings.mediaCacheLimit
                             tooltipEnabled: true
                             text: Math.round(value) + " MB"
-                            onMoved: settings.setInt("storage.media_cache_limit_mb", Math.round(value))
+                            onMoved: function (value) { settings.setInt("storage.media_cache_limit_mb", Math.round(value)) }
                         }
                         FluText {
                             Layout.alignment: Qt.AlignVCenter
@@ -1229,7 +1229,7 @@ AppWindow {
                             value: settings.downloadConcurrency
                             tooltipEnabled: true
                             text: Math.round(value) + " 首"
-                            onMoved: settings.setInt("download.concurrency", Math.round(value))
+                            onMoved: function (value) { settings.setInt("download.concurrency", Math.round(value)) }
                         }
                         FluText {
                             Layout.alignment: Qt.AlignVCenter

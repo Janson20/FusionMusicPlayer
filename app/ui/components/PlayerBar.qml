@@ -296,7 +296,7 @@ Rectangle {
                     tooltipEnabled: false
                     live: true
 
-                    onMoved: {
+                    onMoved: function (value) {
                         if (player.duration > 0)
                             player.seek(Math.round(value))
                     }
@@ -460,7 +460,7 @@ Rectangle {
                 tooltipEnabled: true
                 text: Math.round(value) + "%"
                 visible: control.width > 900
-                onMoved: player.setVolume(Math.round(value))
+                onMoved: function (value) { player.setVolume(Math.round(value)) }
             }
 
             Rectangle {

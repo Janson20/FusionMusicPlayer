@@ -46,7 +46,7 @@ RowLayout {
         value: control.value
         tooltipEnabled: true
         text: Math.round(value) + "%"
-        onMoved: control.moved(Math.round(value))
+        onMoved: function (value) { control.moved(Math.round(value)) }
     }
 
     FluText {

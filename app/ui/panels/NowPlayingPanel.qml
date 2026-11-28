@@ -611,7 +611,7 @@ Item {
                 value: player.duration > 0 ? player.position : 0
                 enabled: player.duration > 0
                 tooltipEnabled: false
-                onMoved: {
+                onMoved: function (value) {
                     if (player.duration > 0)
                         player.seek(Math.round(value))
                 }

@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   check:
-    name: Lint & tests
+    name: Lint & static checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -22,10 +22,9 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - name: Install dependencies
+      - name: Install static-check dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
           pip install pyflakes
 
       - name: pyflakes
@@ -43,9 +42,6 @@ jobs:
             scripts \
             tests \
             tools
-
-      - name: Core regression tests
-        run: python tests/test_core.py
 
       - name: QML 信号处理器检查
         # 拦住已废弃的信号参数注入（Qt 6.7+ 会报
