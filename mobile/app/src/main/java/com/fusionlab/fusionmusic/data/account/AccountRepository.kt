@@ -34,6 +34,10 @@ data class AccountState(
     val userId: Long = 0L,
     val vipLabel: String = "",
     val vipDetail: String = "",
+    val isSvip: Boolean = false,
+    val hasBlackVip: Boolean = false,
+    val hasMusicPackage: Boolean = false,
+    val vipSource: String = "",
     val remotePlaylists: List<NeteaseSource.RemotePlaylist> = emptyList(),
     val portable: Boolean = false,
     val keySource: String = "",
@@ -52,8 +56,18 @@ class AccountRepository(
     private val state = MutableStateFlow(AccountState())
     val snapshot: StateFlow<AccountState> = state
 
+    @Volatile
+    private var sessionCookies: String = ""
+
     private val source: NeteaseSource?
-        get() = sources.getSource("wy") as? NeteaseSource
+        get() {
+            val netease = sources.getSource("wy") as? NeteaseSource ?: return null
+            val cookies = sessionCookies
+            if (cookies.isNotBlank() && !netease.isLoggedIn()) {
+                netease.applyCookie(cookies)
+            }
+            return netease
+        }
 
     init {
         state.value = state.value.copy(portable = vault.portable(), keySource = vault.keySource())
@@ -105,11 +119,17 @@ class AccountRepository(
         }
         val netease = source ?: return@withContext
         netease.applyCookie(cookies)
+        sessionCookies = cookies
         if (!netease.isLoggedIn()) {
             update { it.copy(status = "凭据已失效，请重新登录", busy = false) }
             return@withContext
         }
-        val expiresAt = payload["expires_at"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+        val storedExpiry = payload["expires_at"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+        val expiresAt = if (storedExpiry > 0L && storedExpiry != Long.MAX_VALUE) {
+            storedExpiry
+        } else {
+            expiryOrTtl(netease)
+        }
         val profile = try {
             netease.fetchProfile()
         } catch (error: Exception) {
@@ -126,6 +146,12 @@ class AccountRepository(
                 userId = profile?.userId ?: (payload["user_id"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L),
                 vipLabel = vipLabel(profile, payload),
                 vipDetail = vipDetail(profile, payload),
+                isSvip = profile?.isSvip ?: payload?.get("is_svip")?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false,
+                hasBlackVip = profile?.hasBlackVip ?: payload?.get("has_black_vip")?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false,
+                hasMusicPackage = profile?.hasMusicPackage
+                    ?: payload?.get("has_music_package")?.jsonPrimitive?.content?.toBooleanStrictOrNull()
+                    ?: false,
+                vipSource = profile?.vipSource ?: payload?.get("vip_source")?.jsonPrimitive?.content.orEmpty(),
                 daysLeft = daysLeft(expiresAt),
                 portable = vault.portable(),
                 keySource = vault.keySource()
@@ -174,53 +200,6 @@ class AccountRepository(
             }
         }
         check
-    }
-
-    suspend fun sendCaptcha(phone: String, countryCode: String = "86"): Boolean = withContext(Dispatchers.IO) {
-        if (phone.isBlank()) return@withContext false
-        val netease = source ?: return@withContext false
-        update { it.copy(busy = true, status = "正在发送验证码…", error = null) }
-        val response = netease.eapi(
-            "/api/sms/captcha/sent",
-            JsonObject(
-                linkedMapOf(
-                    "cellphone" to JsonPrimitive(phone),
-                    "ctcode" to JsonPrimitive(countryCode.ifBlank { "86" })
-                )
-            )
-        )
-        val ok = response?.get("code")?.jsonPrimitive?.content?.toIntOrNull() == 200
-        if (ok) update { it.copy(status = "验证码已发送", busy = false) } else fail("验证码发送失败")
-        ok
-    }
-
-    suspend fun loginWithPhone(
-        phone: String,
-        secret: String,
-        countryCode: String = "86",
-        usePassword: Boolean = false
-    ): Boolean = withContext(Dispatchers.IO) {
-        if (phone.isBlank() || secret.isBlank()) return@withContext false
-        val netease = source ?: return@withContext false
-        update { it.copy(busy = true, status = "正在登录…", error = null) }
-        val data = linkedMapOf<String, JsonPrimitive>(
-            "phone" to JsonPrimitive(phone),
-            "countrycode" to JsonPrimitive(countryCode.ifBlank { "86" }),
-            "rememberLogin" to JsonPrimitive(true)
-        )
-        if (usePassword) data["password"] = JsonPrimitive(secret) else data["captcha"] = JsonPrimitive(secret)
-        val response = netease.eapi("/api/login/cellphone", JsonObject(data))
-        val code = response?.get("code")?.jsonPrimitive?.content?.toIntOrNull()
-        if (code != 200) {
-            fail(response?.get("message")?.jsonPrimitive?.content ?: "登录失败")
-            return@withContext false
-        }
-        if (!netease.isLoggedIn()) {
-            fail("登录响应成功但未获取到登录凭据")
-            return@withContext false
-        }
-        onLoggedIn(netease.cookieString())
-        true
     }
 
     suspend fun loginWithCookie(cookie: String): Boolean = withContext(Dispatchers.IO) {
@@ -276,9 +255,10 @@ class AccountRepository(
             val expiry = if (candidate.expiresAt > now) {
                 candidate.expiresAt
             } else {
-                netease.cookieExpiry() ?: (now + TTL_SECONDS)
+                expiryOrTtl(netease)
             }
             val cookies = netease.cookieString().ifBlank { candidate.cookies }
+            sessionCookies = cookies
             val saveWarning = saveImportedCredentials(profile, cookies, expiry, candidate)
             val merged = importedPayload(candidate, profile, cookies, expiry)
             update {
@@ -291,6 +271,10 @@ class AccountRepository(
                     userId = profile.userId,
                     vipLabel = vipLabel(profile, merged),
                     vipDetail = vipDetail(profile, merged),
+                    isSvip = profile.isSvip,
+                    hasBlackVip = profile.hasBlackVip,
+                    hasMusicPackage = profile.hasMusicPackage,
+                    vipSource = profile.vipSource,
                     daysLeft = daysLeft(expiry),
                     portable = vault.portable(),
                     keySource = vault.keySource(),
@@ -320,7 +304,7 @@ class AccountRepository(
         if (!config.getBoolean("account.save_credentials", true)) return null
         return try {
             val saved = vault.save(importedPayload(candidate, profile, cookies, expiresAt))
-            if (saved) null else "登录成功，但凭据保存失败"
+            if (saved) vault.lastSaveWarning else "登录成功，但凭据保存失败"
         } catch (error: Exception) {
             log.w("Account", "save desktop credentials failed: " + error.javaClass.simpleName)
             error.message ?: "登录成功，但凭据保存失败"
@@ -341,6 +325,9 @@ class AccountRepository(
         payload["avatar_url"] = JsonPrimitive(profile.avatarUrl)
         payload["vip_type"] = JsonPrimitive(profile.vipType)
         payload["has_music_package"] = JsonPrimitive(profile.hasMusicPackage)
+        payload["has_black_vip"] = JsonPrimitive(profile.hasBlackVip)
+        payload["is_svip"] = JsonPrimitive(profile.isSvip)
+        payload["vip_source"] = JsonPrimitive(profile.vipSource)
         payload["red_vip_level"] = JsonPrimitive(profile.redVipLevel)
         payload["obtained_at"] = JsonPrimitive(System.currentTimeMillis() / 1000L)
         payload["expires_at"] = JsonPrimitive(expiresAt)
@@ -396,7 +383,8 @@ class AccountRepository(
         } catch (_: Exception) {
             null
         }
-        val expiry = netease.cookieExpiry() ?: (System.currentTimeMillis() / 1000L + TTL_SECONDS)
+        val expiry = expiryOrTtl(netease)
+        sessionCookies = netease.cookieString().ifBlank { renewed }
         if (profile != null) saveCredentials(profile, renewed, expiry)
         update { it.copy(daysLeft = daysLeft(expiry)) }
         true
@@ -417,6 +405,7 @@ class AccountRepository(
     }
 
     suspend fun logout() = withContext(Dispatchers.IO) {
+        sessionCookies = ""
         source?.clearLogin()
         vault.clear()
         update {
@@ -468,7 +457,8 @@ class AccountRepository(
         } catch (_: Exception) {
             null
         }
-        val expiry = netease.cookieExpiry() ?: (System.currentTimeMillis() / 1000L + TTL_SECONDS)
+        val expiry = expiryOrTtl(netease)
+        sessionCookies = cookie
         update {
             it.copy(
                 loggedIn = true,
@@ -479,62 +469,104 @@ class AccountRepository(
                 userId = profile?.userId ?: 0L,
                 vipLabel = vipLabel(profile, null),
                 vipDetail = vipDetail(profile, null),
+                isSvip = profile?.isSvip ?: false,
+                hasBlackVip = profile?.hasBlackVip ?: false,
+                hasMusicPackage = profile?.hasMusicPackage ?: false,
+                vipSource = profile?.vipSource.orEmpty(),
                 daysLeft = daysLeft(expiry),
                 error = null
             )
         }
-        if (profile != null) saveCredentials(profile, cookie, expiry)
+        saveCredentials(profile, cookie, expiry)
         refreshPlaylists()
     }
 
-    private fun saveCredentials(profile: NeteaseSource.NeteaseProfile, cookies: String, expiresAt: Long) {
+    private fun saveCredentials(
+        profile: NeteaseSource.NeteaseProfile?,
+        cookies: String,
+        expiresAt: Long
+    ) {
         if (!config.getBoolean("account.save_credentials", true)) return
-        if (cookies.isBlank()) return
+        if (cookies.isBlank()) {
+            update { it.copy(error = "登录成功，但没有可保存的登录凭据") }
+            return
+        }
+        val current = state.value
         val payload = JsonObject(
             linkedMapOf(
                 "provider" to JsonPrimitive("netease"),
                 "cookies" to JsonPrimitive(cookies),
-                "user_id" to JsonPrimitive(profile.userId),
-                "nickname" to JsonPrimitive(profile.nickname),
-                "avatar_url" to JsonPrimitive(profile.avatarUrl),
-                "vip_type" to JsonPrimitive(profile.vipType),
-                "has_music_package" to JsonPrimitive(profile.hasMusicPackage),
-                "red_vip_level" to JsonPrimitive(profile.redVipLevel),
+                "user_id" to JsonPrimitive(profile?.userId ?: current.userId),
+                "nickname" to JsonPrimitive(profile?.nickname ?: current.nickname),
+                "avatar_url" to JsonPrimitive(profile?.avatarUrl ?: current.avatarUrl),
+                "vip_type" to JsonPrimitive(profile?.vipType ?: 0),
+                "has_music_package" to JsonPrimitive(profile?.hasMusicPackage ?: current.hasMusicPackage),
+                "has_black_vip" to JsonPrimitive(profile?.hasBlackVip ?: current.hasBlackVip),
+                "is_svip" to JsonPrimitive(profile?.isSvip ?: current.isSvip),
+                "vip_source" to JsonPrimitive(profile?.vipSource ?: current.vipSource),
+                "red_vip_level" to JsonPrimitive(profile?.redVipLevel ?: 0),
                 "obtained_at" to JsonPrimitive(System.currentTimeMillis() / 1000L),
                 "expires_at" to JsonPrimitive(expiresAt),
                 "app_version" to JsonPrimitive(BuildConfig.APP_VERSION)
             )
         )
         try {
-            vault.save(payload)
+            if (!vault.save(payload)) {
+                update { it.copy(error = "登录成功，但凭据保存失败") }
+                return
+            }
+            val warning = vault.lastSaveWarning
+            if (warning != null) {
+                log.w("Account", "credential key fallback: " + warning)
+            }
+            update {
+                it.copy(
+                    portable = vault.portable(),
+                    keySource = vault.keySource(),
+                    status = if (warning != null) "已登录（凭据已改用备用密钥）" else it.status
+                )
+            }
         } catch (error: Exception) {
-            update { it.copy(error = error.message ?: "凭据保存失败") }
+            val detail = error.cause?.message ?: error.message
+            log.w("Account", "save credentials failed: " + error.javaClass.simpleName + " / " + detail)
+            update {
+                it.copy(
+                    error = "登录成功，但凭据保存失败" +
+                        (detail?.takeIf { message -> message.isNotBlank() }?.let { message -> "：" + message } ?: "")
+                )
+            }
         }
     }
 
     private fun vipLabel(profile: NeteaseSource.NeteaseProfile?, payload: JsonObject?): String {
         val type = profile?.vipType ?: payload?.get("vip_type")?.jsonPrimitive?.content?.toIntOrNull() ?: 0
-        val musicPackage = profile?.hasMusicPackage
+        val fallback = NeteaseSource.vipFlagsFromType(type)
+        val isSvip = profile?.isSvip
+            ?: payload?.get("is_svip")?.jsonPrimitive?.content?.toBooleanStrictOrNull()
+            ?: fallback.first
+        val hasBlackVip = profile?.hasBlackVip
+            ?: payload?.get("has_black_vip")?.jsonPrimitive?.content?.toBooleanStrictOrNull()
+            ?: fallback.second
+        val hasMusicPackage = profile?.hasMusicPackage
             ?: payload?.get("has_music_package")?.jsonPrimitive?.content?.toBooleanStrictOrNull()
-            ?: false
+            ?: fallback.third
         val level = profile?.redVipLevel ?: payload?.get("red_vip_level")?.jsonPrimitive?.content?.toIntOrNull() ?: 0
         return when {
-            type == 20 || type == 300 -> "黑胶SVIP" + levelSuffix(level)
-            type == 10 || type == 11 || type == 100 || (type and 10) == 10 -> "黑胶VIP"
-            musicPackage || type == 1 || type == 220 -> "音乐包"
+            isSvip -> "黑胶SVIP" + levelSuffix(level)
+            hasBlackVip -> "黑胶VIP"
+            hasMusicPackage -> "音乐包"
             else -> "普通用户"
         }
     }
 
     private fun vipDetail(profile: NeteaseSource.NeteaseProfile?, payload: JsonObject?): String {
-        val type = profile?.vipType ?: payload?.get("vip_type")?.jsonPrimitive?.content?.toIntOrNull() ?: 0
         val level = profile?.redVipLevel ?: payload?.get("red_vip_level")?.jsonPrimitive?.content?.toIntOrNull() ?: 0
         val parts = mutableListOf<String>()
         val label = vipLabel(profile, payload)
         if (label != "普通用户") parts.add(label)
         if (level > 0) parts.add("等级 Lv" + level)
         if (parts.isEmpty()) parts.add("无会员权益")
-        return parts.joinToString(" · ") + "（vipType=" + type + "）"
+        return parts.joinToString(" · ")
     }
 
     private fun levelSuffix(level: Int): String {
@@ -548,6 +580,12 @@ class AccountRepository(
         if (expiresAt <= 0) return 0
         val now = System.currentTimeMillis() / 1000L
         return ((expiresAt - now) / TimeUnit.DAYS.toSeconds(1)).toInt().coerceAtLeast(0)
+    }
+
+    private fun expiryOrTtl(netease: NeteaseSource): Long {
+        val now = System.currentTimeMillis() / 1000L
+        val raw = netease.cookieExpiry() ?: 0L
+        return if (raw <= now || raw == Long.MAX_VALUE) now + TTL_SECONDS else raw
     }
 
     private fun fail(message: String) {

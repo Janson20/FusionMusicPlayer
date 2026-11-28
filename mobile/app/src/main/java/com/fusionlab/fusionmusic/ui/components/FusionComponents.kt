@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +47,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -53,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.fusionlab.fusionmusic.ui.theme.FusionDimens
 import com.fusionlab.fusionmusic.ui.theme.LocalFusionChrome
 import com.fusionlab.fusionmusic.ui.theme.withAlphaSafely
@@ -319,6 +323,22 @@ fun FusionCover(
 ) {
     val actualShape = shape ?: MaterialTheme.shapes.medium
     val sized = if (size != null) modifier.size(size) else modifier
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val imageModel = remember(url, size, context, density) {
+        if (url.isNullOrBlank()) {
+            null
+        } else {
+            val pixels = size?.let { with(density) { it.roundToPx() } }?.takeIf { it > 0 }
+            ImageRequest.Builder(context)
+                .data(url)
+                .crossfade(false)
+                // 列表里同一首歌的不同封面位图按目标尺寸分开缓存，避免把大图塞进小行。
+                .memoryCacheKey(if (pixels != null) url + "@" + pixels else url)
+                .apply { if (pixels != null) this.size(pixels, pixels) }
+                .build()
+        }
+    }
     Box(
         modifier = sized
             .clip(actualShape)
@@ -331,9 +351,9 @@ fun FusionCover(
             tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.55f),
             modifier = Modifier.size(24.dp)
         )
-        if (!url.isNullOrBlank()) {
+        if (imageModel != null) {
             AsyncImage(
-                model = url,
+                model = imageModel,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

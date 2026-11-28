@@ -8,6 +8,7 @@ cryptography>=41
 mutagen>=1.45          # 读取本地音频的标签与时长
 qrcode>=7.4            # 网易云扫码登录：本地渲染二维码
 pillow>=9.0            # qrcode 的 PNG 后端
+playwright>=1.40       # 网页登录：用系统 Edge/Chrome 完成 SMS/扫码并读取 Cookie
 
 # ── 可选 ─────────────────────────────────────────────────────
 # pypinyin>=0.49       # 中文歌单按拼音排序（缺失时退化为首字节序）

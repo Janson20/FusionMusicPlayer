@@ -93,4 +93,5 @@ GPL-3.0 具有传染性：分发包含 GPL 代码的衍生作品时，整体必�
 | mutagen | GPL-2.0-or-later |
 | qrcode | BSD |
 | Pillow | HPND |
+| Playwright（网页登录） | Apache-2.0 |
 | pypinyin（可选） | MIT |

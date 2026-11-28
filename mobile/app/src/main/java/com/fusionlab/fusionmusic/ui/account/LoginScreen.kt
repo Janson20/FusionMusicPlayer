@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -48,7 +49,8 @@ import kotlinx.coroutines.withContext
 fun LoginScreen(
     container: AppContainer,
     onBack: () -> Unit,
-    onDesktopScan: () -> Unit
+    onDesktopScan: () -> Unit,
+    onWebLogin: () -> Unit
 ) {
     val account = container.account
     val state by account.snapshot.collectAsState()
@@ -57,10 +59,6 @@ fun LoginScreen(
     var qrKey by remember { mutableStateOf<String?>(null) }
     var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var qrRunning by remember { mutableStateOf(false) }
-    var phone by remember { mutableStateOf("") }
-    var secret by remember { mutableStateOf("") }
-    var countryCode by remember { mutableStateOf("86") }
-    var usePassword by remember { mutableStateOf(false) }
     var cookie by remember { mutableStateOf("") }
 
     LaunchedEffect(qrRunning, qrKey) {
@@ -107,6 +105,56 @@ fun LoginScreen(
                         }
                     )
                 }
+                if (!state.error.isNullOrBlank()) {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer
+                    ) {
+                        Text(
+                            text = state.error.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+
+                Card(
+                    onClick = onWebLogin,
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+                        ) {
+                            Icon(
+                                Icons.Outlined.OpenInBrowser,
+                                contentDescription = null,
+                                modifier = Modifier.padding(10.dp).size(26.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "在官方网页中登录",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                "在网易云官方网页完成短信或扫码登录，成功后自动读取 Cookie，避开协议登录风控。",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Icon(Icons.Outlined.ChevronRight, contentDescription = null)
+                    }
+                }
 
                 Card(
                     onClick = onDesktopScan,
@@ -146,11 +194,11 @@ fun LoginScreen(
                 }
 
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    listOf("扫码", "手机号", "Cookie").forEachIndexed { index, label ->
+                    listOf("扫码", "Cookie").forEachIndexed { index, label ->
                         SegmentedButton(
-                            selected = tab == listOf("qr", "phone", "cookie")[index],
-                            onClick = { tab = listOf("qr", "phone", "cookie")[index] },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = 3)
+                            selected = tab == listOf("qr", "cookie")[index],
+                            onClick = { tab = listOf("qr", "cookie")[index] },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = 2)
                         ) {
                             Text(label)
                         }
@@ -173,23 +221,6 @@ fun LoginScreen(
                                         renderQr("https://music.163.com/login?codekey=" + key)
                                     }
                                 }
-                            }
-                        }
-                    )
-                    "phone" -> PhoneLogin(
-                        phone = phone,
-                        onPhoneChange = { phone = it },
-                        countryCode = countryCode,
-                        onCountryCodeChange = { countryCode = it },
-                        secret = secret,
-                        onSecretChange = { secret = it },
-                        usePassword = usePassword,
-                        onUsePasswordChange = { usePassword = it },
-                        busy = state.busy,
-                        onSendCaptcha = { scope.launch { account.sendCaptcha(phone, countryCode) } },
-                        onLogin = {
-                            scope.launch {
-                                account.loginWithPhone(phone, secret, countryCode, usePassword)
                             }
                         }
                     )

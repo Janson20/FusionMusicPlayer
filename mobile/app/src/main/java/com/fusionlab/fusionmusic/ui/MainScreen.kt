@@ -37,6 +37,7 @@ import com.fusionlab.fusionmusic.AppContainer
 import com.fusionlab.fusionmusic.playback.PlaybackController
 import com.fusionlab.fusionmusic.ui.account.DesktopScanScreen
 import com.fusionlab.fusionmusic.ui.account.LoginScreen
+import com.fusionlab.fusionmusic.ui.account.WebLoginScreen
 import com.fusionlab.fusionmusic.ui.album.AlbumScreen
 import com.fusionlab.fusionmusic.ui.artist.ArtistScreen
 import com.fusionlab.fusionmusic.ui.components.AppBackground
@@ -260,7 +261,19 @@ fun MainScreen(container: AppContainer) {
                                 LoginScreen(
                                     container,
                                     onBack = { navController.popBackStack() },
-                                    onDesktopScan = { navController.navigate(Routes.DESKTOP_SCAN) }
+                                    onDesktopScan = { navController.navigate(Routes.DESKTOP_SCAN) },
+                                    onWebLogin = { navController.navigate(Routes.WEB_LOGIN) }
+                                )
+                            }
+                            composable(Routes.WEB_LOGIN) {
+                                WebLoginScreen(
+                                    container,
+                                    onBack = { navController.popBackStack() },
+                                    onLoggedIn = {
+                                        if (!navController.popBackStack(Routes.LOGIN, true)) {
+                                            navController.popBackStack()
+                                        }
+                                    }
                                 )
                             }
                             composable(Routes.DESKTOP_SCAN) {

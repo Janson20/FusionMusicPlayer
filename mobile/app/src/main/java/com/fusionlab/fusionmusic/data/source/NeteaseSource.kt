@@ -184,15 +184,71 @@ class NeteaseSource(
     fun fetchProfile(): NeteaseProfile? {
         val response = eapi("/api/nuser/account/get", JsonObject(emptyMap())) ?: return null
         if (response.int("code") != 200) return null
-        val profile = response.obj("profile") ?: return null
-        val rights = profile.obj("vipRights")
+        val account = response.obj("account")
+        val profile = response.obj("profile")
+        if (account == null && profile == null) return null
+
+        // account.vipType 是标量（11），profile.vipType 是位掩码（110）；
+        // 桌面端以 account 为准，不能再直接拿 profile 的 110 套旧标签表。
+        val vipType = account?.int("vipType")?.takeIf { it > 0 }
+            ?: profile?.int("vipType")
+            ?: 0
+        val vipInfo = fetchVipInfo()
+        // 权威接口不可用时，profile 的位掩码若带 100 位，仍能识别 SVIP；
+        // 不能只拿 account 的标量 11 去套位掩码。
+        val profileVipType = profile?.int("vipType") ?: 0
+        val fallback = vipFlagsFromType(
+            if ((profileVipType and 100) == 100) profileVipType else vipType
+        )
+        val rightsPackage = profile?.obj("vipRights")?.obj("associator") != null
+        val userId = profile?.long("userId")?.takeIf { it > 0 }
+            ?: account?.long("id")
+            ?: 0L
         return NeteaseProfile(
-            nickname = profile.string("nickname"),
-            avatarUrl = profile.string("avatarUrl"),
-            userId = profile.long("userId"),
-            vipType = profile.int("vipType"),
-            hasMusicPackage = rights?.obj("associator") != null,
-            redVipLevel = profile.int("redVipLevel")
+            nickname = profile?.string("nickname").orEmpty().ifBlank { account?.string("userName").orEmpty() },
+            avatarUrl = profile?.string("avatarUrl").orEmpty(),
+            userId = userId,
+            vipType = vipType,
+            hasMusicPackage = vipInfo?.hasMusicPackage ?: (rightsPackage || fallback.third),
+            redVipLevel = vipInfo?.redVipLevel?.takeIf { it > 0 } ?: profile?.int("redVipLevel") ?: 0,
+            isSvip = vipInfo?.isSvip ?: fallback.first,
+            hasBlackVip = vipInfo?.hasBlackVip ?: fallback.second,
+            vipSource = if (vipInfo != null) "vip_info" else "vip_type",
+            activeVipCodes = vipInfo?.activeCodes ?: emptyList()
+        )
+    }
+
+    private fun fetchVipInfo(): VipInfo? {
+        val response = eapi(
+            "/api/music-vip-membership/client/vip/info",
+            JsonObject(emptyMap())
+        ) ?: return null
+        if (response.int("code") != 200) return null
+        val data = response.obj("data") ?: return null
+        val now = System.currentTimeMillis()
+
+        fun active(key: String): JsonObject? {
+            val node = data.obj(key) ?: return null
+            if (node.int("vipCode") <= 0) return null
+            val expire = node.long("expireTime")
+            if (expire > 0L && expire < now) return null
+            return node
+        }
+
+        val redplus = active("redplus")
+        val associator = active("associator")
+        val musicPackage = active("musicPackage")
+        val activeCodes = mutableListOf<Int>()
+        for (key in listOf("redplus", "associator", "musicPackage", "albumVip", "voiceBookVip")) {
+            val node = active(key) ?: continue
+            if (node.int("vipLevel") > 0) activeCodes.add(node.int("vipCode"))
+        }
+        return VipInfo(
+            isSvip = redplus != null,
+            hasBlackVip = associator != null || redplus != null,
+            hasMusicPackage = musicPackage != null,
+            redVipLevel = data.int("redVipLevel"),
+            activeCodes = activeCodes
         )
     }
 
@@ -478,13 +534,25 @@ class NeteaseSource(
         val cookie: String? = null
     )
 
+    private data class VipInfo(
+        val isSvip: Boolean,
+        val hasBlackVip: Boolean,
+        val hasMusicPackage: Boolean,
+        val redVipLevel: Int,
+        val activeCodes: List<Int>
+    )
+
     data class NeteaseProfile(
         val nickname: String,
         val avatarUrl: String,
         val userId: Long,
         val vipType: Int,
         val hasMusicPackage: Boolean,
-        val redVipLevel: Int
+        val redVipLevel: Int,
+        val isSvip: Boolean = false,
+        val hasBlackVip: Boolean = false,
+        val vipSource: String = "",
+        val activeVipCodes: List<Int> = emptyList()
     )
 
     data class RemotePlaylist(
@@ -504,6 +572,15 @@ class NeteaseSource(
     )
 
     companion object {
+        /** 权威 vip/info 不可用时的位掩码兜底：100=SVIP，10=黑胶，1=音乐包。 */
+        fun vipFlagsFromType(vipType: Int): Triple<Boolean, Boolean, Boolean> {
+            if (vipType <= 0) return Triple(false, false, false)
+            val isSvip = (vipType and 100) == 100 || vipType == 20
+            val hasBlackVip = isSvip || (vipType and 10) == 10 || vipType == 10 || vipType == 11
+            val hasMusicPackage = (vipType and 1) == 1 || vipType == 1
+            return Triple(isSvip, hasBlackVip, hasMusicPackage)
+        }
+
         const val EAPI_BASE = "https://interface3.music.163.com/eapi"
         const val WY_API_BASE = "https://music.163.com/weapi"
         const val WY_API_ALT_BASE = "https://music.163.com/api"

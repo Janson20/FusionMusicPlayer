@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import com.fusionlab.fusionmusic.data.config.ConfigRepository
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -24,6 +25,7 @@ import javax.crypto.spec.SecretKeySpec
 
 class VaultException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
+@OptIn(ExperimentalSerializationApi::class)
 class CredentialVault(
     context: Context,
     private val config: ConfigRepository
@@ -35,6 +37,10 @@ class CredentialVault(
     private val json = Json { prettyPrint = true; prettyPrintIndent = "  " }
     private val random = SecureRandom()
     private val lock = Any()
+
+    @Volatile
+    var lastSaveWarning: String? = null
+        private set
 
     fun exists(): Boolean = file.exists()
 
@@ -56,19 +62,25 @@ class CredentialVault(
             val payload = Base64.getDecoder().decode(envelope["payload"]?.jsonPrimitive?.content ?: "")
             val meta = metaOf(envelope)
             val aad = json.encodeToString(JsonObject.serializer(), meta).toByteArray(Charsets.UTF_8)
-            val cipher = if (portable()) {
-                val salt = Base64.getDecoder().decode(envelope["salt"]?.jsonPrimitive?.content ?: "")
-                val key = derivePortableKey(salt)
-                Cipher.getInstance("AES/GCM/NoPadding").apply {
-                    init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, nonce))
-                    updateAAD(aad)
+            val keySource = envelope["key_source"]?.jsonPrimitive?.content?.lowercase()
+                ?: if (portable()) "portable" else "keystore"
+            val cipher = when (keySource) {
+                "portable" -> {
+                    val salt = Base64.getDecoder().decode(envelope["salt"]?.jsonPrimitive?.content ?: "")
+                    val key = derivePortableKey(salt)
+                    Cipher.getInstance("AES/GCM/NoPadding").apply {
+                        init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, nonce))
+                        updateAAD(aad)
+                    }
                 }
-            } else {
-                val key = keystoreKey(false) ?: throw VaultException("Android Keystore 中没有凭据密钥")
-                Cipher.getInstance("AES/GCM/NoPadding").apply {
-                    init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, nonce))
-                    updateAAD(aad)
+                "keystore" -> {
+                    val key = keystoreKey(false) ?: throw VaultException("Android Keystore 中没有凭据密钥")
+                    Cipher.getInstance("AES/GCM/NoPadding").apply {
+                        init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, nonce))
+                        updateAAD(aad)
+                    }
                 }
+                else -> throw VaultException("不支持的凭据密钥来源")
             }
             val plaintext = cipher.doFinal(payload)
             json.parseToJsonElement(String(plaintext, Charsets.UTF_8)).jsonObject
@@ -80,43 +92,68 @@ class CredentialVault(
     }
 
     fun save(payload: JsonObject): Boolean = synchronized(lock) {
+        lastSaveWarning = null
+        val preferredPortable = portable()
+        var firstFailure: Exception? = null
         try {
-            val salt = if (portable()) randomBytes(32) else ByteArray(0)
-            val nonce = randomBytes(12)
-            val keySource = if (portable()) "portable" else "keystore"
-            val meta = linkedMapOf<String, kotlinx.serialization.json.JsonElement>(
-                "format_version" to JsonPrimitive(FORMAT_VERSION),
-                "cipher" to JsonPrimitive(CIPHER),
-                "kdf" to JsonPrimitive(if (portable()) "hkdf-sha256" else "keystore"),
-                "key_source" to JsonPrimitive(keySource),
-                "salt" to JsonPrimitive(Base64.getEncoder().encodeToString(salt)),
-                "nonce" to JsonPrimitive(Base64.getEncoder().encodeToString(nonce)),
-                "saved_at" to JsonPrimitive(System.currentTimeMillis() / 1000L)
-            )
-            val aad = json.encodeToString(JsonObject.serializer(), JsonObject(meta)).toByteArray(Charsets.UTF_8)
-            val cipher = if (portable()) {
-                val key = derivePortableKey(salt)
-                Cipher.getInstance("AES/GCM/NoPadding").apply {
-                    init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, nonce))
-                    updateAAD(aad)
-                }
-            } else {
-                val key = keystoreKey(true) ?: throw VaultException("无法创建 Android Keystore 凭据密钥")
-                Cipher.getInstance("AES/GCM/NoPadding").apply {
-                    init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, nonce))
-                    updateAAD(aad)
-                }
-            }
-            val encrypted = cipher.doFinal(json.encodeToString(JsonObject.serializer(), payload).toByteArray(Charsets.UTF_8))
-            val envelope = LinkedHashMap(meta)
-            envelope["payload"] = JsonPrimitive(Base64.getEncoder().encodeToString(encrypted))
-            writeAtomic(json.encodeToString(JsonObject.serializer(), JsonObject(envelope)))
-            true
-        } catch (error: VaultException) {
-            throw error
+            saveWithMode(payload, preferredPortable)
+            return true
         } catch (error: Exception) {
-            throw VaultException("凭据加密保存失败", error)
+            firstFailure = error
         }
+
+        // Keystore 在部分设备/系统版本上会拒绝调用方传入的 GCM IV，或硬件密钥不可用；
+        // 便携密钥损坏时反过来尝试 Keystore。两种方式都保留，避免登录成功后无法持久化。
+        val fallbackPortable = !preferredPortable
+        try {
+            saveWithMode(payload, fallbackPortable)
+            config.setBoolean("account.portable", fallbackPortable)
+            lastSaveWarning = if (fallbackPortable) {
+                "Android Keystore 不可用，已改用便携密钥保存"
+            } else {
+                "便携密钥不可用，已改用 Android Keystore 保存"
+            }
+            return true
+        } catch (error: Exception) {
+            firstFailure?.let { error.addSuppressed(it) }
+            throw VaultException("凭据加密保存失败（Keystore 与便携密钥均不可用）", error)
+        }
+    }
+
+    private fun saveWithMode(payload: JsonObject, portableMode: Boolean) {
+        val salt = if (portableMode) randomBytes(32) else ByteArray(0)
+        val cipher = if (portableMode) {
+            val key = derivePortableKey(salt)
+            // 不传 IV：让加密器生成随机 IV，再把实际 IV 写入信封。
+            Cipher.getInstance("AES/GCM/NoPadding").apply {
+                init(Cipher.ENCRYPT_MODE, key)
+            }
+        } else {
+            val key = keystoreKey(true) ?: throw VaultException("无法创建 Android Keystore 凭据密钥")
+            // Android Keystore 的 GCM 密钥默认要求随机 IV；由 Keystore 生成，避免被拒绝。
+            Cipher.getInstance("AES/GCM/NoPadding").apply {
+                init(Cipher.ENCRYPT_MODE, key)
+            }
+        }
+        val nonce = cipher.iv ?: throw VaultException("加密器没有生成 IV")
+        val keySource = if (portableMode) "portable" else "keystore"
+        val meta = linkedMapOf<String, kotlinx.serialization.json.JsonElement>(
+            "format_version" to JsonPrimitive(FORMAT_VERSION),
+            "cipher" to JsonPrimitive(CIPHER),
+            "kdf" to JsonPrimitive(if (portableMode) "hkdf-sha256" else "keystore"),
+            "key_source" to JsonPrimitive(keySource),
+            "salt" to JsonPrimitive(Base64.getEncoder().encodeToString(salt)),
+            "nonce" to JsonPrimitive(Base64.getEncoder().encodeToString(nonce)),
+            "saved_at" to JsonPrimitive(System.currentTimeMillis() / 1000L)
+        )
+        val aad = json.encodeToString(JsonObject.serializer(), JsonObject(meta)).toByteArray(Charsets.UTF_8)
+        cipher.updateAAD(aad)
+        val encrypted = cipher.doFinal(
+            json.encodeToString(JsonObject.serializer(), payload).toByteArray(Charsets.UTF_8)
+        )
+        val envelope = LinkedHashMap(meta)
+        envelope["payload"] = JsonPrimitive(Base64.getEncoder().encodeToString(encrypted))
+        writeAtomic(json.encodeToString(JsonObject.serializer(), JsonObject(envelope)))
     }
 
     fun clear() {

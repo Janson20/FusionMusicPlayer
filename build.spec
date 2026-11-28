@@ -39,6 +39,8 @@ datas = [
 ]
 datas += collect_data_files("FluentUI", include_py_files=False)
 datas += collect_data_files("qrcode", include_py_files=False)
+# 网页登录用 Playwright 的驱动（含 node.exe）；不收集的话打包版一打开网页登录就报缺依赖。
+datas += collect_data_files("playwright")
 
 # ── 需要剔除的二进制 ────────────────────────────────────────
 DROP_QT_DLLS = {
@@ -183,6 +185,9 @@ hiddenimports = [
     # 动态加载的第三方
     "mutagen",
     "cryptography",
+    "playwright",
+    "playwright.sync_api",
+    "greenlet",
     # requests 现在是**延迟导入**（app/lazy.py 里在函数体内写的字面量 import，
     # 为的是不把它 0.4 秒的导入开销压在启动链上）。PyInstaller 能识别函数体里的
     # 字面量 import，这里再显式写一遍当作保险：urllib3 / charset_normalizer /

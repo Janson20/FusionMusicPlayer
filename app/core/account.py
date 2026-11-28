@@ -4,7 +4,7 @@
 --------
 * **扫码登录**（推荐，也是 FMCL 唯一实现的方式）：取 ``unikey`` → 本地渲染二维码
   → 轮询 ``800/801/802/803``。
-* **手机号 + 短信验证码**：``/api/sms/captcha/sent`` → ``/api/login/cellphone``。
+* **手机号 + 短信验证码**：``/api/middle/captcha/sent/v1`` → ``/api/login/cellphone``。
 * **手机号 + 密码**：同一路由。注意网易已逐步下线密码登录，服务端可能返回
   ``code=502 请切换登录方式或升级版本``，此时应引导用户改用扫码或短信。
 * **手动粘贴 Cookie**：把外部获取的 ``MUSIC_U`` 等 Cookie 直接交给音源会话。
@@ -107,6 +107,8 @@ class _Emitter(QObject):
     qrReady = Signal(object)
     qrPoll = Signal(object)
     loginDone = Signal(object)
+    webLoginDone = Signal(str)
+    webLoginFailed = Signal(str)
     profileDone = Signal(object)
     playlistsDone = Signal(object)
     checkDone = Signal(object)
@@ -136,6 +138,8 @@ class AccountManager(QObject):
         self._emitter.qrReady.connect(self._on_qr_ready)
         self._emitter.qrPoll.connect(self._on_qr_poll)
         self._emitter.loginDone.connect(self._on_login_done)
+        self._emitter.webLoginDone.connect(self._on_web_login_done)
+        self._emitter.webLoginFailed.connect(self._on_web_login_failed)
         self._emitter.profileDone.connect(self._on_profile_done)
         self._emitter.playlistsDone.connect(self._on_playlists_done)
         self._emitter.checkDone.connect(self._on_check_done)
@@ -147,6 +151,8 @@ class AccountManager(QObject):
         self._logged_in = False
         self._busy = False
         self._status = "未登录"
+        self._web_login_running = False
+        self._web_login_cancel = threading.Event()
         self._qr_image = ""
         self._qr_key = ""
         self._qr_seq = 0
@@ -921,11 +927,67 @@ class AccountManager(QObject):
         try:
             if src is not None:
                 resp = src._eapi_post(  # noqa: SLF001
-                    "/api/sms/captcha/sent", {"cellphone": phone, "ctcode": ctcode}
+                    "/api/middle/captcha/sent/v1",
+                    {
+                        "cellphone": phone,
+                        "ctcode": ctcode,
+                        "secrete": "music_middleuser_pclogin",
+                        "scene": "0",
+                    },
                 ) or {}
         except Exception as e:
             logger.warning("发送验证码失败: %s", e)
         self._emitter.loginDone.emit(("captcha", resp))
+
+    @Slot()
+    def openBrowserLogin(self) -> None:  # noqa: N802
+        if self._web_login_running:
+            self.message.emit("网页登录正在进行中")
+            return
+        self._web_login_running = True
+        self._web_login_cancel.clear()
+        self._set_busy(True)
+        self._set_status("正在打开浏览器，请完成网易云登录…")
+        threading.Thread(
+            target=self._web_login_worker,
+            daemon=True,
+            name="wy-web-login",
+        ).start()
+
+    @Slot()
+    def cancelBrowserLogin(self) -> None:  # noqa: N802
+        if self._web_login_running:
+            self._web_login_cancel.set()
+
+    def _web_login_worker(self) -> None:
+        try:
+            from .browser_login import login_with_browser
+
+            cookie = login_with_browser(cancel=self._web_login_cancel)
+        except Exception as e:
+            logger.warning("网页登录失败: %s", e)
+            self._emitter.webLoginFailed.emit(str(e) or "网页登录失败")
+            return
+        self._emitter.webLoginDone.emit(cookie)
+
+    @Slot(str)
+    def _on_web_login_done(self, cookie: str) -> None:
+        self._web_login_running = False
+        self._set_busy(False)
+        if "MUSIC_U=" not in (cookie or ""):
+            self._on_web_login_failed("网页登录没有返回 MUSIC_U")
+            return
+        self._apply_login_cookie(cookie)
+
+    @Slot(str)
+    def _on_web_login_failed(self, message: str) -> None:
+        self._web_login_running = False
+        self._set_busy(False)
+        if message == "已取消网页登录":
+            self._set_status("未登录")
+            return
+        self._set_status("网页登录未完成")
+        self.errorOccurred.emit(message or "网页登录失败")
 
     @Slot(str, str, str, bool)
     def loginWithPhone(
@@ -959,6 +1021,12 @@ class AccountManager(QObject):
                 else:
                     payload["captcha"] = secret
                 resp = src._eapi_post("/api/login/cellphone", payload) or {}  # noqa: SLF001
+                if resp.get("code") != 200:
+                    logger.warning(
+                        "手机号登录失败: code=%s message=%s",
+                        resp.get("code"),
+                        resp.get("message") or resp.get("msg") or "",
+                    )
         except Exception as e:
             logger.warning("手机号登录异常: %s", e)
             resp = {"code": -1, "message": str(e)}
@@ -980,6 +1048,8 @@ class AccountManager(QObject):
         if kind == "captcha":
             code = (resp or {}).get("code")
             if code == 200:
+                # 发送成功后必须解除 busy，否则「发送验证码」和「登录」按钮会一直禁用。
+                self._set_busy(False)
                 self._set_status("验证码已发送")
                 self.message.emit("验证码已发送，请查看手机短信")
             else:
@@ -1315,6 +1385,11 @@ def _describe_error(resp: Any, fallback: str) -> str:
         return fallback
     code = resp.get("code")
     msg = str(resp.get("message") or resp.get("msg") or "").strip()
+    if code in (10003, 10004, 8810):
+        return (
+            "网易风控拦截：请等待 30–60 分钟后再试，期间不要重复点击登录。"
+            "这不是验证码错误，也不是网络故障。"
+        )
     if code == 502:
         return "网易已下线该登录方式，请改用扫码登录或短信验证码登录"
     if code == 503:

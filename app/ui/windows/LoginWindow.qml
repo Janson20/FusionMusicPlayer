@@ -52,6 +52,7 @@ AppWindow {
             transferMode = false
             account.cancelQrLogin()
             account.cancelTransferLogin()
+            account.cancelBrowserLogin()
         }
     }
 
@@ -542,8 +543,27 @@ AppWindow {
                         Layout.fillWidth: true
                         Layout.maximumWidth: 360
                         text: window.usePassword
-                            ? "网易已逐步下线密码登录，若提示「请切换登录方式」请改用扫码或短信验证码。"
-                            : "验证码由网易云官方短信下发，程序不会保存你的手机号。"
+                            ? "网易已逐步下线密码登录，建议改用浏览器登录或短信验证码。"
+                            : "验证码由网易云官方短信下发；若提示安全风险，请改用浏览器登录。"
+                        font.pixelSize: 11
+                        color: Theme.textTertiary
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                    }
+
+                    FluButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.preferredWidth: 320
+                        text: "在浏览器中登录（推荐）"
+                        disabled: account.busy
+                        onClicked: account.openBrowserLogin()
+                    }
+
+                    FluText {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: 360
+                        text: "会用 Edge / Chrome 打开网易云官方登录页，完成短信或扫码后自动读取 Cookie。"
                         font.pixelSize: 11
                         color: Theme.textTertiary
                         horizontalAlignment: Text.AlignHCenter

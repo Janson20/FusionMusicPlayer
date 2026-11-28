@@ -264,19 +264,23 @@ private fun PageContent(
                 modifier = Modifier.fillMaxSize(),
                 onOpenLyrics = onOpenCover
             )
-            PAGE_LYRICS -> LyricsPane(
-                lyrics = snapshot.lyrics,
-                positionMs = snapshot.positionMs,
-                baseFontSize = lyricFontSize,
-                alignment = lyricAlignment,
-                modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)
-            )
-            else -> WikiPane(
-                loading = wikiLoading,
-                rows = wikiRows,
-                error = wikiError,
-                modifier = Modifier.fillMaxSize()
-            )
+            PAGE_LYRICS -> PlayerBackdrop(onDismiss = onOpenCover) {
+                LyricsPane(
+                    lyrics = snapshot.lyrics,
+                    positionMs = snapshot.positionMs,
+                    baseFontSize = lyricFontSize,
+                    alignment = lyricAlignment,
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)
+                )
+            }
+            else -> PlayerBackdrop(onDismiss = onOpenCover) {
+                WikiPane(
+                    loading = wikiLoading,
+                    rows = wikiRows,
+                    error = wikiError,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
     }
 }

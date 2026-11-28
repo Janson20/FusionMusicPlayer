@@ -32,6 +32,7 @@ object Routes {
     const val NOW_PLAYING = "now_playing"
     const val SETTINGS = "settings"
     const val LOGIN = "login"
+    const val WEB_LOGIN = "web_login"
     const val DESKTOP_SCAN = "desktop_scan"
     const val LOCAL = "local"
     const val PLAYLIST_DETAIL = "playlist/{playlistId}"

@@ -5,4 +5,5 @@
     <exclude domain="file" path="data/cache" />
     <exclude domain="file" path="data/logs" />
     <exclude domain="file" path="data/updates" />
+    <exclude domain="root" path="app_webview" />
 </full-backup-content>
