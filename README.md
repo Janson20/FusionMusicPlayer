@@ -102,7 +102,8 @@ set FUSION_MUSIC_HOME=D:\Music\FusionData && python main.py
   设置是上限，不是承诺
 * **歌曲 VIP 标记**：曲目行（含播放队列）、播放栏与展开播放页会按**平台自己的权限字段**给
   会员 / 付费曲目打一个金色「VIP」角标。六家口径不同，映射只放在音源层：
-  网易云 `privilege.fee` ∈ {1 会员, 4 付费专辑, 8 低音质免费}；QQ
+  网易云只看 `privilege.fee = 1`（会员专享；4 数字专辑、8 高音质会员都不算 ——
+  把 8 算进来会让一张普通歌单几乎全飘 VIP，官方客户端并没有这么多）；QQ
   `pay.payplay=1` 或 `pay.payalbum>0`；酷狗 `PayType=3` / `Privilege=10`；
   酷我 `payInfo.paytype` 为 2/3；咪咕 `vipType=1` / `chargeAuditions=1`；
   B 站与本地文件不标。角标只影响显示，不参与取播放地址 —— 能不能放仍然由

@@ -306,9 +306,12 @@ class NeteaseSource(
         if (response.int("code") != 200) return null
         val playlist = response.obj("playlist") ?: return null
         val tracks = playlist.array("tracks") ?: return null
-        // v6 详情把权限放在同级的 privileges 数组里，tracks[i] 里没有 privilege；
-        // 不并进去的话这一页所有歌的 vip 都会是 false。
-        return parseSongDetailSongs(tracks, playlist.array("privileges"))
+        // v6 的权限数组挂在**响应顶层**（不是 playlist 里），而每首歌自己还带
+        // 一个顶层 fee。两种布局都兼容，否则歌单页整页都会被判成免费。
+        return parseSongDetailSongs(
+            tracks,
+            response.array("privileges") ?: playlist.array("privileges")
+        )
     }
 
     fun playlistMeta(playlistId: String): PlaylistMeta? {
@@ -347,7 +350,8 @@ class NeteaseSource(
                 val interval = if (durationMs > 0) (durationMs / 1000).toInt() else 0
                 val types = parseTypes(song)
                 val privilege = song.obj("privilege") ?: privilegeById[song.string("id")]
-                val fee = privilege?.int("fee") ?: 0
+                // v6 歌单里的歌没有内联 privilege，只有顶层 fee；两处都认。
+                val fee = privilege?.int("fee") ?: song.int("fee")
                 results.add(
                     MusicInfo(
                         name = Crypto.decodeName(song.string("name")),

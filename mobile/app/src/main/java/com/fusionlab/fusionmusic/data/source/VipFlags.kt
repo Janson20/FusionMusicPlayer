@@ -17,10 +17,13 @@ import kotlinx.serialization.json.JsonObject
  */
 internal object VipFlags {
     /**
-     * 网易云 `privilege.fee`：1 会员、4 付费专辑、8 低音质免费（高音质要会员）。
-     * 0 是免费。
+     * 网易云 `privilege.fee`：**只有 1（会员专享）算 VIP**。
+     *
+     * 4 是数字专辑（要单独购买），8 是「低音质免费」——普通用户仍能听
+     * 128K/320K，只是无损/母带要会员。把 4/8 也算进来会让一张普通歌单
+     * 几乎全飘「VIP」角标，官方客户端并不会这样标。
      */
-    fun netease(fee: Int): Boolean = fee == 1 || fee == 4 || fee == 8
+    fun netease(fee: Int): Boolean = fee == 1
 
     /**
      * QQ 音乐 `pay`：payplay=1 会员才能播，payalbum>0 数字专辑。

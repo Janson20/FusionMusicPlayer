@@ -32,15 +32,16 @@ from ..lazy import requests
 
 logger = logging.getLogger("music_source.wy")
 
-#: 网易 privilege.fee 里算「会员 / 付费」的取值：1 会员、4 付费专辑、
-#: 8 低音质免费（高音质要会员）。0 是免费。只用于界面角标，不影响取地址。
-_WY_VIP_FEES = (1, 4, 8)
-
-
 def vip_from_fee(fee) -> bool:
-    """按网易的 privilege.fee 判定会员 / 付费曲目。"""
+    """按网易的 privilege.fee 判定 VIP 曲目：**只有 1（会员专享）算**。
+
+    fee=4 是数字专辑（要单独购买）、fee=8 是「低音质免费」——普通用户仍能听
+    128K/320K，只是无损/母带要会员。把这两类也算进来的话，一张普通歌单会
+    几乎全飘「VIP」角标（实测热歌榜 200 首里 74 首 fee=8），而官方客户端
+    并不会把它们标成 VIP 歌曲，所以这里只认真正不能免费完整播放的 fee=1。
+    """
     try:
-        return int(fee or 0) in _WY_VIP_FEES
+        return int(fee or 0) == 1
     except (TypeError, ValueError):
         return False
 
