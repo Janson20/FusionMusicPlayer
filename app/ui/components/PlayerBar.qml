@@ -225,6 +225,11 @@ Rectangle {
                     spacing: 6
                     visible: player.title !== ""
 
+                    VipBadge {
+                        visible: player.vip
+                        Layout.alignment: Qt.AlignVCenter
+                    }
+
                     Rectangle {
                         Layout.preferredWidth: qText.implicitWidth + 12
                         Layout.preferredHeight: 16

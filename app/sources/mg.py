@@ -6,6 +6,8 @@
 # Licensed under GPL-3.0-only, same as this project.
 # Only the intra-package imports were rewritten to relative form; the crypto,
 # endpoint and parsing logic is unchanged so behaviour stays identical.
+#
+# 本地改动：搜索结果多带一个 vip 标记（见 vip_from_flags）。
 # ---------------------------------------------------------------------------
 import json
 import logging
@@ -16,6 +18,16 @@ from .base import BaseMusicSource, MusicInfo
 from .utils import MG_DEVICE_ID, decode_name, format_singer, mg_create_sign
 
 logger = logging.getLogger("music_source.mg")
+
+
+def vip_from_flags(item: dict) -> bool:
+    """咪咕的会员 / 付费标记。
+
+    实测（2026-11）：会员与数字专辑都是 vipType=1 / chargeAuditions=1，
+    免费歌两项都是空串 / 0。
+    """
+    return str(item.get("vipType") or "") == "1" or str(item.get("chargeAuditions") or "") == "1"
+
 
 MG_SEARCH_URL = "https://app.c.nf.migu.cn/MIGUM2.0/v1.0/content/search_all.do"
 MG_LISTEN_URL = "https://app.c.nf.migu.cn/MIGUM3.0/v1.0/content/sub/listen.do"
@@ -128,6 +140,7 @@ class MiGuMusicSource(BaseMusicSource):
                     _types=_types,
                     play_count=play_count,
                     lrc=item.get("lyricUrl") or "",  # 搜索响应自带的歌词文件 URL
+                    vip=vip_from_flags(item),
                 )
                 results.append(info)
             except Exception as e:

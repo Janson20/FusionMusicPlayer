@@ -17,6 +17,8 @@ data class Track(
     val interval: Int = 0,
     var cover: String = "",
     val fee: Int = 0,
+    /** 会员 / 付费曲目（音源层判定，只用于界面角标，不参与取地址）。 */
+    val vip: Boolean = false,
     @SerialName("publish_time") val publishTime: Long = 0L,
     @SerialName("is_original") val isOriginal: Boolean = false,
     @SerialName("original_name") val originalName: String = "",
@@ -87,6 +89,7 @@ data class Track(
         originSongId = originSongId,
         originArtists = originArtists,
         fee = fee,
+        vip = vip,
         originalName = originalName,
         playCount = playCount
     )
@@ -104,6 +107,7 @@ data class Track(
             interval = info.interval,
             cover = info.img ?: "",
             fee = info.fee,
+            vip = info.vip,
             publishTime = info.publishTime,
             isOriginal = info.isOriginal,
             originalName = info.originalName,

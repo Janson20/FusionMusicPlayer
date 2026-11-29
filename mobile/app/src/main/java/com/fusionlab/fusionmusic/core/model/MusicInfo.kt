@@ -20,6 +20,8 @@ data class MusicInfo(
     val originSongId: String = "",
     val originArtists: List<String> = emptyList(),
     val fee: Int = 0,
+    /** 会员 / 付费曲目：由各音源按平台权限字段判定（见 data/source/VipFlags.kt）。 */
+    val vip: Boolean = false,
     var originalName: String = "",
     val playCount: Long = 0L
 ) {

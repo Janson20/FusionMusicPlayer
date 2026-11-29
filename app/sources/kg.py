@@ -6,6 +6,8 @@
 # Licensed under GPL-3.0-only, same as this project.
 # Only the intra-package imports were rewritten to relative form; the crypto,
 # endpoint and parsing logic is unchanged so behaviour stays identical.
+#
+# 本地改动：搜索结果多带一个 vip 标记（见 vip_from_pay）。
 # ---------------------------------------------------------------------------
 import logging
 from typing import List, Optional
@@ -14,6 +16,18 @@ from .base import BaseMusicSource, MusicInfo
 from .utils import decode_name
 
 logger = logging.getLogger("music_source.kg")
+
+
+def vip_from_pay(item: dict) -> bool:
+    """酷狗的会员 / 付费标记。
+
+    实测（2026-11）：会员与数字专辑都是 PayType=3 / Privilege=10，免费歌是 0/0。
+    """
+    try:
+        return int(item.get("PayType") or 0) == 3 or int(item.get("Privilege") or 0) == 10
+    except (TypeError, ValueError):
+        return False
+
 
 KG_SEARCH_URL = "https://songsearch.kugou.com/song_search_v2"
 KG_LYRIC_URL = "https://lyrics.kugou.com/search"
@@ -77,6 +91,7 @@ class KuGouMusicSource(BaseMusicSource):
                     types=types,
                     _types=_types,
                     play_count=int(item.get("TotalPlayCnt") or 0),
+                    vip=vip_from_pay(item),
                 )
                 results.append(info)
 
@@ -99,6 +114,7 @@ class KuGouMusicSource(BaseMusicSource):
                         types=child_types,
                         _types=child_types_dict,
                         play_count=int(child.get("TotalPlayCnt") or 0),
+                        vip=vip_from_pay(child),
                     )
                     results.append(child_info)
 

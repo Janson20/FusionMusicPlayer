@@ -156,7 +156,8 @@ class KuwoMusicSource(
                         interval = item.int("DURATION").takeIf { it > 0 } ?: 0,
                         types = types.first,
                         typeDetail = types.second,
-                        playCount = parsePlayCount(item).toLong()
+                        playCount = parsePlayCount(item).toLong(),
+                        vip = VipFlags.kuwo(item)
                     )
                 )
             } catch (_: Exception) {

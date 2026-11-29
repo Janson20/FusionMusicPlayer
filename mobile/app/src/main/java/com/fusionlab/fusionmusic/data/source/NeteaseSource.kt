@@ -306,7 +306,9 @@ class NeteaseSource(
         if (response.int("code") != 200) return null
         val playlist = response.obj("playlist") ?: return null
         val tracks = playlist.array("tracks") ?: return null
-        return parseSongDetailSongs(tracks)
+        // v6 详情把权限放在同级的 privileges 数组里，tracks[i] 里没有 privilege；
+        // 不并进去的话这一页所有歌的 vip 都会是 false。
+        return parseSongDetailSongs(tracks, playlist.array("privileges"))
     }
 
     fun playlistMeta(playlistId: String): PlaylistMeta? {
@@ -330,8 +332,9 @@ class NeteaseSource(
         )
     }
 
-    fun parseSongDetailSongs(songs: JsonArray): List<MusicInfo> {
+    fun parseSongDetailSongs(songs: JsonArray, privileges: JsonArray? = null): List<MusicInfo> {
         val results = mutableListOf<MusicInfo>()
+        val privilegeById = privilegeMap(privileges)
         for (element in songs) {
             val song = element as? JsonObject ?: continue
             try {
@@ -343,6 +346,8 @@ class NeteaseSource(
                 val durationMs = song.long("dt").takeIf { it > 0 } ?: song.long("duration")
                 val interval = if (durationMs > 0) (durationMs / 1000).toInt() else 0
                 val types = parseTypes(song)
+                val privilege = song.obj("privilege") ?: privilegeById[song.string("id")]
+                val fee = privilege?.int("fee") ?: 0
                 results.add(
                     MusicInfo(
                         name = Crypto.decodeName(song.string("name")),
@@ -356,7 +361,8 @@ class NeteaseSource(
                         types = types.first,
                         typeDetail = types.second,
                         publishTime = song.long("publishTime"),
-                        fee = song.obj("privilege")?.int("fee") ?: 0
+                        fee = fee,
+                        vip = VipFlags.netease(fee)
                     )
                 )
             } catch (_: Exception) {
@@ -364,6 +370,18 @@ class NeteaseSource(
             }
         }
         return results
+    }
+
+    /** 把 v6 详情同级的 privileges 数组按歌曲 id 索引（见 [parseSongDetailSongs]）。 */
+    private fun privilegeMap(privileges: JsonArray?): Map<String, JsonObject> {
+        if (privileges == null) return emptyMap()
+        val out = LinkedHashMap<String, JsonObject>()
+        for (element in privileges) {
+            val item = element as? JsonObject ?: continue
+            val id = item.string("id")
+            if (id.isNotBlank()) out[id] = item
+        }
+        return out
     }
 
     private fun parseSearchResult(resources: JsonArray): List<MusicInfo> {
@@ -384,6 +402,7 @@ class NeteaseSource(
                     (artist as? JsonObject)?.string("name")?.let { Crypto.formatSinger(Crypto.decodeName(it)) }
                 } ?: emptyList()
                 val types = parseTypes(simple)
+                val fee = simple.obj("privilege")?.int("fee") ?: 0
                 results.add(
                     MusicInfo(
                         name = Crypto.decodeName(simple.string("name")),
@@ -401,7 +420,8 @@ class NeteaseSource(
                         originSongId = origin?.string("songId") ?: "",
                         originArtists = originArtists,
                         originalName = originArtists.joinToString("、"),
-                        fee = simple.obj("privilege")?.int("fee") ?: 0
+                        fee = fee,
+                        vip = VipFlags.netease(fee)
                     )
                 )
             } catch (_: Exception) {

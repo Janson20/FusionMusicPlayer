@@ -9,7 +9,8 @@
 #
 # 本地改动：``import requests`` 换成 app.lazy 的延迟代理，并补上
 # ``from __future__ import annotations`` —— 注解里那些 requests.Session /
-# requests.Response 会在 def 时求值，不延迟的话代理等于没延（见 app/lazy.py）。
+# requests.Response 会在 def 时求值，不延迟的话代理等于没延（见 app/lazy.py）；
+# 另外解析搜索结果 / 歌单歌曲时多带一个 ``vip`` 标记（见 vip_from_fee）。
 # ---------------------------------------------------------------------------
 from __future__ import annotations
 
@@ -30,6 +31,19 @@ from .utils import decode_name, format_singer, wy_eapi, wy_weapi
 from ..lazy import requests
 
 logger = logging.getLogger("music_source.wy")
+
+#: 网易 privilege.fee 里算「会员 / 付费」的取值：1 会员、4 付费专辑、
+#: 8 低音质免费（高音质要会员）。0 是免费。只用于界面角标，不影响取地址。
+_WY_VIP_FEES = (1, 4, 8)
+
+
+def vip_from_fee(fee) -> bool:
+    """按网易的 privilege.fee 判定会员 / 付费曲目。"""
+    try:
+        return int(fee or 0) in _WY_VIP_FEES
+    except (TypeError, ValueError):
+        return False
+
 
 WY_EAPI_BASE = "https://interface3.music.163.com/eapi"
 WY_API_BASE = "https://music.163.com/weapi"
@@ -621,6 +635,7 @@ class NetEaseMusicSource(BaseMusicSource):
                     origin_song_id=str(origin.get("songId") or "") if origin else "",
                     origin_artists=origin_artists,
                     fee=int((simple.get("privilege") or {}).get("fee") or 0),
+                    vip=vip_from_fee((simple.get("privilege") or {}).get("fee")),
                 )
                 results.append(info)
             except Exception as e:
@@ -1778,6 +1793,9 @@ class NetEaseMusicSource(BaseMusicSource):
                     publish_time=int(item.get("publishTime") or 0),
                     origin_song_id=str(origin.get("songId") or "") if origin else "",
                     fee=int(item.get("fee") or 0),
+                    # 详情接口的权限在 item["privilege"]（_merge_privileges 已并进来），
+                    # 老接口则可能只有顶层的 fee —— 两处都认。
+                    vip=vip_from_fee((item.get("privilege") or {}).get("fee") or item.get("fee")),
                 )
                 results.append(info)
             except Exception as e:

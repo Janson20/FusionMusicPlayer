@@ -6,6 +6,8 @@
 # Licensed under GPL-3.0-only, same as this project.
 # Only the intra-package imports were rewritten to relative form; the crypto,
 # endpoint and parsing logic is unchanged so behaviour stays identical.
+#
+# 本地改动：搜索结果多带一个 vip 标记（见 vip_from_pay）。
 # ---------------------------------------------------------------------------
 import json
 import logging
@@ -16,6 +18,20 @@ from .base import BaseMusicSource, MusicInfo, QualityLevel
 from .utils import create_session, decode_name, format_singer
 
 logger = logging.getLogger("music_source.kw")
+
+
+def vip_from_pay(item: dict) -> bool:
+    """酷我的会员 / 付费标记。
+
+    实测（2026-11）：payInfo.paytype 2/3 = 会员或数字专辑；0 = 免费
+    （vip=1 但 paytype=0 只代表高音质要会员，不算「要会员才能听」）。
+    """
+    try:
+        paytype = int((item.get("payInfo") or {}).get("paytype") or 0)
+    except (TypeError, ValueError):
+        return False
+    return paytype in (2, 3)
+
 
 KW_SEARCH_URL = "http://search.kuwo.cn/r.s"
 KW_LYRIC_URL = "http://m.kuwo.cn/newh5/singles/songinfoandlrc"
@@ -94,6 +110,7 @@ class KuWoMusicSource(BaseMusicSource):
                     types=types,
                     _types=_types,
                     play_count=self._parse_play_count(item),
+                    vip=vip_from_pay(item),
                 )
                 results.append(info)
             except Exception as e:

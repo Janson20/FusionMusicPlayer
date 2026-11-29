@@ -45,12 +45,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -410,6 +412,35 @@ fun FusionInfoPill(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * 会员 / 付费曲目的「VIP」角标。
+ *
+ * 固定金色、不跟随用户主色 —— 它说明的是**内容**要会员，不是界面强调色。
+ * 深浅主题各用一档：浅色下必须压深，否则 labelSmall 小字在白底上看不清。
+ */
+@Composable
+fun FusionVipBadge(
+    text: String = "VIP",
+    modifier: Modifier = Modifier
+) {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val gold = if (dark) Color(0xFFFFC857) else Color(0xFF8A5A00)
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(percent = 50),
+        color = gold.copy(alpha = if (dark) 0.18f else 0.10f),
+        contentColor = gold
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
+            maxLines = 1
         )
     }
 }

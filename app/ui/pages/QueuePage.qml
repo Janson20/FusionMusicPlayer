@@ -97,6 +97,11 @@ Item {
                             }
                         }
 
+                        VipBadge {
+                            visible: modelData.vip === true
+                            Layout.alignment: Qt.AlignVCenter
+                        }
+
                         FluText {
                             Layout.alignment: Qt.AlignVCenter
                             text: modelData.sourceText

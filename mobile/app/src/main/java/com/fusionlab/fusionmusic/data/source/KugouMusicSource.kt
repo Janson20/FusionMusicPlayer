@@ -176,7 +176,8 @@ class KugouMusicSource(
                         interval = item["Duration"]?.asLongOrNull()?.toInt() ?: 0,
                         types = types.first,
                         typeDetail = types.second,
-                        playCount = item["TotalPlayCnt"]?.asLongOrNull() ?: 0L
+                        playCount = item["TotalPlayCnt"]?.asLongOrNull() ?: 0L,
+                        vip = VipFlags.kugou(item)
                     )
                 )
                 val children = item.array("Grp") ?: continue
@@ -197,7 +198,8 @@ class KugouMusicSource(
                             interval = child["Duration"]?.asLongOrNull()?.toInt() ?: 0,
                             types = childTypes.first,
                             typeDetail = childTypes.second,
-                            playCount = child["TotalPlayCnt"]?.asLongOrNull() ?: 0L
+                            playCount = child["TotalPlayCnt"]?.asLongOrNull() ?: 0L,
+                            vip = VipFlags.kugou(child)
                         )
                     )
                 }

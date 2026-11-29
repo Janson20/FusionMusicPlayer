@@ -84,6 +84,9 @@ class Track:
     cover: str = ""
     # 在线音源附加字段
     fee: int = 0
+    #: 会员 / 付费曲目（由音源层按平台权限字段判定，见 README「VIP 标记」）。
+    #: 只用于列表 / 播放栏角标；播放能力仍以实际解析结果为准。
+    vip: bool = False
     publish_time: int = 0
     is_original: bool = False
     original_name: str = ""
@@ -163,6 +166,7 @@ class Track:
             interval=int(mi.interval or 0),
             cover=mi.img or "",
             fee=int(mi.fee or 0),
+            vip=bool(mi.vip),
             publish_time=int(mi.publish_time or 0),
             is_original=bool(mi.is_original),
             original_name=mi.original_name or "",
@@ -190,6 +194,7 @@ class Track:
             origin_song_id=str(self.origin_song_id or ""),
             origin_artists=list(self.origin_artists or []),
             fee=int(self.fee or 0),
+            vip=bool(self.vip),
             original_name=self.original_name or "",
             play_count=int(self.play_count or 0),
         )
@@ -250,6 +255,7 @@ def role_names() -> List[bytes]:
         b"isOriginal",
         b"originalName",
         b"fee",
+        b"vip",
         b"qualities",
         b"bestQuality",
         b"path",

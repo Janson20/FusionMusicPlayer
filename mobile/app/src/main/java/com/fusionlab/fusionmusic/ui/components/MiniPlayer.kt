@@ -1,6 +1,7 @@
 package com.fusionlab.fusionmusic.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -78,12 +79,19 @@ fun MiniPlayer(
                         .weight(1f)
                         .padding(horizontal = 12.dp)
                 ) {
-                    Text(
-                        text = track.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = track.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (track.vip) FusionVipBadge()
+                    }
                     Text(
                         text = track.singer,
                         style = MaterialTheme.typography.bodySmall,

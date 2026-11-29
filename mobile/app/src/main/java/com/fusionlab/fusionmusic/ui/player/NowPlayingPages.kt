@@ -37,6 +37,7 @@ import com.fusionlab.fusionmusic.data.source.WikiRow
 import com.fusionlab.fusionmusic.playback.PlaybackSnapshot
 import com.fusionlab.fusionmusic.ui.components.FusionCover
 import com.fusionlab.fusionmusic.ui.components.FusionInfoPill
+import com.fusionlab.fusionmusic.ui.components.FusionVipBadge
 import com.fusionlab.fusionmusic.ui.navigation.CatalogNavigator
 
 @Composable
@@ -170,6 +171,7 @@ internal fun CoverPane(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (track.vip) FusionVipBadge()
                 FusionInfoPill(if (track.isLocal) "本地" else track.sourceText)
                 FusionInfoPill(track.qualityShort)
                 if (snapshot.loudnessText.isNotBlank()) {

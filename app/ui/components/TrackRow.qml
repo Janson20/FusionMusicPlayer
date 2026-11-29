@@ -30,6 +30,8 @@ Rectangle {
     required property string originalName
     required property string bestQuality
     required property string qualityShort
+    // 会员 / 付费曲目：由音源层判定（见 README「VIP 标记」）
+    required property bool vip
     // 推荐理由（漫游流才有，别的列表是空串）
     required property string reason
     // 供右键菜单构造完整曲目数据使用
@@ -184,6 +186,12 @@ Rectangle {
                     color: control.isCurrent ? Theme.accent : Theme.textPrimary
                     elide: Text.ElideRight
                     Layout.fillWidth: true
+                }
+
+                // 会员 / 付费标记
+                VipBadge {
+                    visible: control.vip
+                    Layout.alignment: Qt.AlignVCenter
                 }
 
                 // 原唱徽标

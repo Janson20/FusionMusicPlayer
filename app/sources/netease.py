@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 from .base import MusicInfo, duration_matches
-from .wy import NetEaseMusicSource
+from .wy import NetEaseMusicSource, vip_from_fee
 from ..units import to_int
 
 logger = logging.getLogger(__name__)
@@ -36,8 +36,9 @@ VIP_NAME_PACKAGE = "音乐包"
 class NetEaseSource(NetEaseMusicSource):
     """网易云音源：在 vendored 实现上修正账号会员信息的读取。
 
-    用子类覆盖而不是直接改 ``wy.py``，是为了让那 8 个文件与上游 FMCL 保持
-    逐字一致（见 NOTICE.md），将来重新同步上游不会冲突。
+    用子类覆盖而不是直接把账号逻辑塞进 ``wy.py``：会员信息的修正属于本项目，
+    上游文件继续以 FMCL 为基线（本地只在解析侧多填了 ``vip`` 字段，见
+    NOTICE.md），将来重新同步上游不会冲突。
 
     上游的两个问题（实测 2026-09，SVIP 账号）::
 
@@ -1326,6 +1327,9 @@ def _parse_songs(src, songs) -> List[MusicInfo]:
                     interval=int((item.get("dt") or item.get("duration") or 0) / 1000),
                     img=str(album.get("picUrl") or ""),
                     fee=int((item.get("privilege") or {}).get("fee") or item.get("fee") or 0),
+                    vip=vip_from_fee(
+                        (item.get("privilege") or {}).get("fee") or item.get("fee")
+                    ),
                 )
             )
         except Exception:

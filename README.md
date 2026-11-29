@@ -100,6 +100,13 @@ set FUSION_MUSIC_HOME=D:\Music\FusionData && python main.py
   永远是**真正在放的那一档**，不会出现"显示无损、实放 320K"。曲目行角标
   （`Track.best_quality`）反映的是该曲目**可用**的最高档，与设置无关 ——
   设置是上限，不是承诺
+* **歌曲 VIP 标记**：曲目行（含播放队列）、播放栏与展开播放页会按**平台自己的权限字段**给
+  会员 / 付费曲目打一个金色「VIP」角标。六家口径不同，映射只放在音源层：
+  网易云 `privilege.fee` ∈ {1 会员, 4 付费专辑, 8 低音质免费}；QQ
+  `pay.payplay=1` 或 `pay.payalbum>0`；酷狗 `PayType=3` / `Privilege=10`；
+  酷我 `payInfo.paytype` 为 2/3；咪咕 `vipType=1` / `chargeAuditions=1`；
+  B 站与本地文件不标。角标只影响显示，不参与取播放地址 —— 能不能放仍然由
+  实际解析结果决定；跨源兜底换了音源时，标的是正在播放的那首曲目自身的信息
 * B 站音源默认仅参与兜底（其构造需要联网抓取 buvid，已改为惰性加载）
 
 ### 搜索联想
@@ -641,9 +648,10 @@ onPageRequested: function (pageId) { app.go(pageId) }
 
 代码风格：`python -m pyflakes main.py app/*.py app/bridges app/core app/security tests`
 
-> `app/sources/` 下取自 FMCL 的 8 个文件保持与上游逐字一致（仅改相对导入），
-> 因此 `pyflakes` 会对其报出上游原有的未使用导入与变量，这是有意保留的，
-> CI 也只对本项目自有代码做门禁。
+> `app/sources/` 下取自 FMCL 的 8 个文件以上游代码为基线，只做了两类本地改动：
+> 包内 import 改相对导入（`requests` 改延迟代理），以及解析时多填一个 `vip`
+> 角标字段（不参与取地址与兜底）。上游原有的未使用导入与变量仍有意保留，
+> 因此 `pyflakes` 会报出它们；CI 也只对本项目自有代码做门禁。
 >
 > 例外是 `base.py` / `utils.py` / `wy.py` 里的 `import requests`：为把 0.4 秒的
 > 导入开销移出启动链，它换成了 `from ..lazy import requests` 的延迟代理，
@@ -1089,7 +1097,7 @@ FMCL 的音乐模块是 `customtkinter` + `pygame.mixer`，UI 约 4300 行不可
 
 当前已实现：六音源搜索（含搜索建议/历史与音源优先级）、Media3 流式播放与播放队列、
 媒体通知、三态播放页（封面 / 歌词 / 百科，点歌曲自动进入）、歌词（LRC / 翻译 / 罗马音 / yrc 逐字 / 本地 .lrc 边车）、我喜欢的音乐 /
-历史 / 歌单、发现 / 漫游 / 歌单详情、歌手页 / 专辑页 / 歌曲百科、原唱标记、网易云
+历史 / 歌单、发现 / 漫游 / 歌单详情、歌手页 / 专辑页 / 歌曲百科、原唱标记、VIP 标记、网易云
 扫码 / Cookie / 官方网页 WebView 登录与加密凭据、SAF 本地音乐扫描与在线匹配、下载（音质降级、
 文件头/时长校验、标签/封面/歌词、MediaStore/SAF 落盘、批量下载）、音量均衡
 （EBU R128 / BS.1770-4）、自定义背景图与完整设置、GitHub Releases 自动更新

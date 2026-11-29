@@ -2,7 +2,8 @@
 
 本包的 ``base.py`` / ``utils.py`` / ``wy.py`` / ``kw.py`` / ``kg.py`` / ``mg.py`` /
 ``tx.py`` / ``bili.py`` 直接取自 FMCL（GPL-3.0-only）的 ``ui/music_source/``，
-仅把包内 import 改为相对导入，加密与解析逻辑保持逐字不变。
+仅把包内 import 改为相对导入；加密与取地址逻辑保持逐字不变，解析时只补了一个
+``vip`` 标记（各源映射见 README「VIP 标记」）。
 
 与 FMCL 的差异（有意为之）：
 * **惰性实例化**：FMCL 在 import 时构造全部 6 个音源，而 ``BiliBiliMusicSource``

@@ -28,8 +28,9 @@ jobs:
           pip install pyflakes
 
       - name: pyflakes
-        # 只对本项目自有代码做门禁。app/sources/ 下取自 FMCL 的 8 个文件保持
-        # 与上游逐字一致（仅改相对导入），其未使用导入属于上游既有情况，不参与检查。
+        # 只对本项目自有代码做门禁。app/sources/ 下取自 FMCL 的 8 个文件保留
+        # 上游结构（本地只改相对导入并补 vip 字段），其未使用导入属于上游既有情况，
+        # 不参与检查。
         run: |
           python -m pyflakes \
             main.py \

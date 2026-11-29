@@ -168,7 +168,8 @@ class QQMusicSource(
                         albumId = item.string("albummid"),
                         interval = item.int("interval"),
                         types = types.first,
-                        typeDetail = types.second
+                        typeDetail = types.second,
+                        vip = VipFlags.qq(item.obj("pay"))
                     )
                 )
             } catch (_: Exception) {

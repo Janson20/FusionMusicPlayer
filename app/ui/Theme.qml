@@ -71,6 +71,16 @@ QtObject {
     readonly property color warning: dark ? "#FBBF24" : "#D97706"
     readonly property color danger: dark ? "#F87171" : "#DC2626"
 
+    // ── 会员标记 ────────────────────────────────────────
+    // 「VIP」是**内容角标**（歌本身要会员），不是交互强调色，所以固定金色、
+    // 不跟主色走，才能和音质 / 音源角标一眼分开。浅色主题用深金，
+    // 是为了守住 9px 小字的对比度（#D97706 压在浅底上不够黑）。
+    readonly property color vipGold: dark ? "#FFC857" : "#8A5A00"
+    readonly property color vipSoft: Qt.rgba(
+        vipGold.r, vipGold.g, vipGold.b, dark ? 0.18 : 0.10)
+    readonly property color vipBorder: Qt.rgba(
+        vipGold.r, vipGold.g, vipGold.b, dark ? 0.42 : 0.28)
+
     // ── 尺寸 ────────────────────────────────────────────
     readonly property int radiusSmall: 6
     readonly property int radius: 10

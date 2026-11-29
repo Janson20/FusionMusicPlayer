@@ -257,6 +257,14 @@ Item {
                     Layout.topMargin: 4
                     spacing: 8
 
+                    // 与旁边 20px 的音质胶囊对齐，不用默认的 16px 小角标
+                    VipBadge {
+                        visible: player.vip
+                        fontSize: 10
+                        implicitHeight: 20
+                        Layout.alignment: Qt.AlignVCenter
+                    }
+
                     Rectangle {
                         Layout.preferredWidth: qText2.implicitWidth + 16
                         Layout.preferredHeight: 20

@@ -6,6 +6,8 @@
 # Licensed under GPL-3.0-only, same as this project.
 # Only the intra-package imports were rewritten to relative form; the crypto,
 # endpoint and parsing logic is unchanged so behaviour stays identical.
+#
+# 本地改动：搜索结果多带一个 vip 标记（见 vip_from_pay）。
 # ---------------------------------------------------------------------------
 import json
 import logging
@@ -18,6 +20,20 @@ from .base import BaseMusicSource, MusicInfo
 from .utils import decode_name, format_singer, tx_zzc_sign
 
 logger = logging.getLogger("music_source.tx")
+
+
+def vip_from_pay(pay) -> bool:
+    """QQ 音乐的会员 / 付费标记。
+
+    payplay=1：会员才能播；payalbum>0：数字专辑（要买专辑）。
+    paytrackprice 几乎每首热门歌都有（单曲购买入口），不能当标记用。
+    """
+    pay = pay or {}
+    try:
+        return int(pay.get("payplay") or 0) == 1 or int(pay.get("payalbum") or 0) > 0
+    except (TypeError, ValueError):
+        return False
+
 
 TX_SIGN_URL = "https://u.y.qq.com/cgi-bin/musicu.fcg"
 # 经典免签名接口（zzc 签名接口在部分网络环境下被风控拦截返回 500001）
@@ -90,6 +106,7 @@ class QQMusicSource(BaseMusicSource):
                     interval=interval,
                     types=types,
                     _types=_types,
+                    vip=vip_from_pay(item.get("pay")),
                 )
                 results.append(info)
             except Exception as e:

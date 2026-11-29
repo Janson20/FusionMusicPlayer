@@ -239,6 +239,11 @@ class PlayerEngine(QObject):
         """实际播放档位的短名（与列表角标同一张表，见 models.QUALITY_SHORT_LABELS）。"""
         return quality_short(self._current_quality)
 
+    @Property(bool, notify=trackChanged)
+    def vip(self) -> bool:
+        """当前曲目在来源平台上的会员 / 付费标记（与列表角标同一份数据）。"""
+        return bool(self._current.vip) if self._current else False
+
     @Property(int, notify=positionChanged)
     def position(self) -> int:
         return self._position_ms

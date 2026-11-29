@@ -84,6 +84,9 @@ class MusicInfo:
     origin_song_id: str = ""  # 翻唱标记的原曲ID (如网易 originSongSimpleData.songId)
     origin_artists: List[str] = field(default_factory=list)  # 原曲歌手名
     fee: int = 0  # 版权费用状态 (网易 fee, 8=无版权/旧盗版条目)
+    #: 会员 / 付费曲目：各音源按平台自己的权限字段判定（映射见 README「VIP 标记」）。
+    #: 只用于界面角标，不影响取播放地址 —— 能不能放仍然由 get_music_url 说了算。
+    vip: bool = False
     original_name: str = ""  # 策展表修正后的原唱名（网易页缺失原唱录音时）
     play_count: int = 0  # 播放量（音源搜索结果提供时填充，用于列表展示；缺失为 0）
 

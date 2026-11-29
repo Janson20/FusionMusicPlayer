@@ -169,7 +169,8 @@ class MiguMusicSource(
                         types = types.first,
                         typeDetail = types.second,
                         playCount = playCount,
-                        lrc = item.string("lyricUrl").ifBlank { null }
+                        lrc = item.string("lyricUrl").ifBlank { null },
+                        vip = VipFlags.migu(item)
                     )
                 )
             } catch (_: Exception) {
