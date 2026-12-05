@@ -316,7 +316,13 @@ class Application(QObject):
             logger.warning("QML: %s", w.toString())
 
     def _apply_source_prefs(self) -> None:
-        """把「原唱优先 / 百科兜底」开关同步给网易云音源。"""
+        """把音源相关的开关同步给音源层（原唱 / 百科兜底、健康度降级）。"""
+        try:
+            from . import sources
+
+            sources.set_demote_enabled(sources.demote_enabled(self.config))
+        except Exception as e:
+            logger.debug("同步健康度降级开关失败: %s", e)
         try:
             from .sources import wy_source
 

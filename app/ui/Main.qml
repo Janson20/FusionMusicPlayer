@@ -287,6 +287,10 @@ FluWindow {
             expanded: app.expanded
             onExpandToggled: app.toggleExpanded()
             onOpenNowPlaying: app.setExpanded(true)
+            onQueueRequested: {
+                app.setExpanded(false)
+                app.go("queue")
+            }
         }
 
         // ── 展开播放页 ──────────────────────────────────

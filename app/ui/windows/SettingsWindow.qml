@@ -633,7 +633,7 @@ AppWindow {
                     }
                     SettingSwitch {
                         label: "按健康度自动降级"
-                        description: "关掉后严格按「启用的音源」的顺序兜底"
+                        description: "关掉后按内置音源顺序兜底，不再按成功率调整"
                         checked: settings.autoDemote
                         onToggled: function (value) { settings.setAutoDemote(value) }
                     }

@@ -125,7 +125,6 @@ class _CoverEmitter(QObject):
 class AppController(QObject):
     pageChanged = Signal()
     expandedChanged = Signal()
-    queuePanelChanged = Signal()
     notify = Signal(str, str)   # level, message
     sourceMetaChanged = Signal()
     loginRequested = Signal()
@@ -142,7 +141,6 @@ class AppController(QObject):
         self._config = config
         self._page = "discover"
         self._expanded = bool(config.get("window.player_expanded", False))
-        self._queue_panel = bool(config.get("window.queue_visible", False))
         # 封面保存：结果要从工作线程回到主线程弹通知
         self._cover_emitter = _CoverEmitter(self)
         self._cover_emitter.saved.connect(self._on_cover_saved)
@@ -209,16 +207,6 @@ class AppController(QObject):
         self._expanded = bool(value)
         self._config.set("window.player_expanded", self._expanded)
         self.expandedChanged.emit()
-
-    @Property(bool, notify=queuePanelChanged)
-    def queuePanel(self) -> bool:  # noqa: N802
-        return self._queue_panel
-
-    @Slot()
-    def toggleQueuePanel(self) -> None:  # noqa: N802
-        self._queue_panel = not self._queue_panel
-        self._config.set("window.queue_visible", self._queue_panel)
-        self.queuePanelChanged.emit()
 
     # ── 系统托盘 ────────────────────────────────────────────
 

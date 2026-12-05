@@ -85,8 +85,21 @@ def demote_enabled(config) -> bool:
         return True
 
 
-def order_by_health(source_ids: Iterable[str], *, demote: bool = True) -> List[str]:
+#: 是否按健康度降级（设置 → 音源 →「按健康度自动降级」）。
+#: 由 app.application.Application._apply_source_prefs 同步。
+_demote_enabled = True
+
+
+def set_demote_enabled(enabled: bool) -> None:
+    """设置里拨动「按健康度自动降级」后同步给音源层。"""
+    global _demote_enabled
+    _demote_enabled = bool(enabled)
+
+
+def order_by_health(source_ids: Iterable[str], *, demote: Optional[bool] = None) -> List[str]:
     """按健康度重排音源（只降级不剔除，见 core/source_health.py）。"""
+    if demote is None:
+        demote = _demote_enabled
     try:
         return health().order(source_ids, demote=demote)
     except Exception:
@@ -566,6 +579,7 @@ __all__ = [
     "get_source",
     "available_sources",
     "is_source_available",
+    "set_demote_enabled",
     "search_one",
     "search_all",
     "get_music_url",

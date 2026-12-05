@@ -199,7 +199,7 @@ fun NowPlayingScreen(
                             wikiLoading = wikiLoading,
                             wikiRows = wikiRows,
                             wikiError = wikiError,
-                            onOpenCover = { page = PAGE_LYRICS },
+                            onOpenCover = { page = PAGE_COVER },
                             modifier = Modifier.fillMaxSize()
                         )
                     }

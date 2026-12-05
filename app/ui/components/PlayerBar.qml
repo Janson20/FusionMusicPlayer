@@ -21,6 +21,7 @@ Rectangle {
 
     signal expandToggled
     signal openNowPlaying
+    signal queueRequested
 
     // 点歌手名进歌手页。歌手行已按 ArtistNames 拆成单个名字（见下方 Repeater），
     // 这里再 first() 一次只是容错：万一传进来的是整串，也别拿整串去找歌手。
@@ -434,9 +435,9 @@ Rectangle {
                 Layout.alignment: Qt.AlignVCenter
                 iconSize: 15
                 iconSource: FluentIcons.List
-                iconColor: app.queuePanel ? Theme.accent : Theme.textSecondary
+                iconColor: app.page === "queue" ? Theme.accent : Theme.textSecondary
                 text: "播放队列（" + player.queueCount + "）"
-                onClicked: app.toggleQueuePanel()
+                onClicked: control.queueRequested()
             }
 
             // 播放选项：倍速 / 睡眠定时（不是常用操作，收进菜单里不占位置）

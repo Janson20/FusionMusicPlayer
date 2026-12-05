@@ -10,12 +10,66 @@ import json
 import logging
 import threading
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 from . import paths
 from .jsonio import atomic_write_json
 
 logger = logging.getLogger(__name__)
+
+#: 在线音源 id，必须与 :data:`app.sources.SOURCE_META` 保持一致。
+#: 这里不 import sources：sources 反向依赖 config，容易形成循环导入。
+_SOURCE_IDS: tuple[str, ...] = ("wy", "tx", "kw", "kg", "mg", "bili")
+#: 默认参与搜索的音源；B 站只参与跨源兜底（见 app/sources/__init__.py）。
+_DEFAULT_SEARCH_SOURCES = ["wy", "tx", "kw", "kg", "mg"]
+#: 旧版本用过的音源名 → 现在的 id（旧默认值里还有并不存在的 "local"）。
+_LEGACY_SOURCE_ALIASES = {
+    "netease": "wy",
+    "qq": "tx",
+    "kugou": "kg",
+    "kuwo": "kw",
+    "migu": "mg",
+    "bilibili": "bili",
+}
+
+
+def _migrate_sources(data: Dict[str, Any]) -> None:
+    """把旧配置里的音源名换成真实 id，并补齐缺失项。
+
+    老版本的默认值是 `["netease", "local"]`，而音源层认的是 `wy` / `tx` /
+    …。不迁移的话，设置页会把所有「启用的音源」显示成关闭（搜索本身会回落到
+    默认列表，所以问题只出在界面上，反而更难发现）。
+    """
+    sources = data.get("sources")
+    if not isinstance(sources, dict):
+        return
+
+    raw_enabled = sources.get("enabled")
+    raw_enabled = raw_enabled if isinstance(raw_enabled, list) else []
+    enabled: List[str] = []
+    for value in raw_enabled:
+        source_id = _LEGACY_SOURCE_ALIASES.get(str(value), str(value))
+        if source_id in _SOURCE_IDS and source_id not in enabled:
+            enabled.append(source_id)
+    # 旧默认值映射后只剩网易云一家：照单全收等于把另外四家静默关掉。
+    # "local" 根本不是在线音源，出现它基本就是没改过设置的老配置。
+    legacy_default = any(str(value) == "local" for value in raw_enabled) and len(enabled) <= 1
+    if legacy_default or not enabled:
+        enabled = list(_DEFAULT_SEARCH_SOURCES)
+    sources["enabled"] = enabled
+
+    raw_priority = sources.get("priority")
+    raw_priority = raw_priority if isinstance(raw_priority, list) else []
+    priority: List[str] = []
+    for value in raw_priority:
+        source_id = _LEGACY_SOURCE_ALIASES.get(str(value), str(value))
+        if source_id in _SOURCE_IDS and source_id not in priority:
+            priority.append(source_id)
+    # 调序接口按这个列表找下标，缺项会让「上移」对某些音源直接失效。
+    for source_id in _SOURCE_IDS:
+        if source_id not in priority:
+            priority.append(source_id)
+    sources["priority"] = priority
 
 
 DEFAULTS: Dict[str, Any] = {
@@ -52,7 +106,6 @@ DEFAULTS: Dict[str, Any] = {
         "mode": "loop_list",        # order | loop_list | loop_single | shuffle
         "quality": "320k",          # 128k | 320k | flac | flac24bit
         "auto_play_next": True,
-        "fade_in_ms": 0,
         "remember_progress": True,
         "seek_step_ms": 5000,
         # 启动时把上次退出时的播放队列与在播曲目摆回来（不自动播放）
@@ -93,8 +146,8 @@ DEFAULTS: Dict[str, Any] = {
     },
     # ── 音源 ────────────────────────────────────────────────
     "sources": {
-        "enabled": ["netease", "local"],
-        "priority": ["netease", "local"],
+        "enabled": ["wy", "tx", "kw", "kg", "mg"],
+        "priority": ["wy", "tx", "kw", "kg", "mg", "bili"],
         "fallback": True,           # 播放失败时跨音源兜底
         "prefer_original": True,    # 优先原唱
         "concurrency": 6,
@@ -164,7 +217,6 @@ DEFAULTS: Dict[str, Any] = {
         "height": 760,
         "maximized": False,
         "player_expanded": False,
-        "queue_visible": False,
         # 系统托盘：图标是否常驻（系统没有托盘时这个开关没有意义）
         "tray_icon": True,
         # 关闭主窗口时：ask 每次询问 | tray 最小化到托盘 | quit 直接退出
@@ -223,6 +275,7 @@ class Config:
             except Exception as e:  # 配置损坏不应阻塞启动
                 logger.warning("配置读取失败，使用默认值: %s", e)
                 self._data = json.loads(json.dumps(DEFAULTS))
+            _migrate_sources(self._data)
 
     def save(self) -> None:
         with self._lock:
