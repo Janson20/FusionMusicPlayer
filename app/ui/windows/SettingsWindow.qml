@@ -25,6 +25,10 @@ AppWindow {
     onOpened: settings.refreshCache()
 
     property int section: 0
+    //: 导出数据包时是否带上设置（跟机器相关的目录不会跟着走，其余照搬）
+    property bool includeConfigInBundle: true
+    //: 正在等待确认的数据包（导入对话框用）
+    property string pendingBundleUrl: ""
 
     readonly property var sections: [
         { name: "外观",    icon: FluentIcons.Color },
@@ -503,6 +507,77 @@ AppWindow {
                             onClicked: settings.clearLoudness()
                         }
                     }
+                    SectionHeader {
+                        Layout.fillWidth: true
+                        title: "全局热键"
+                        subtitle: settings.hotkeysAvailable
+                                  ? "窗口不在前台也能控制播放；改完立刻生效"
+                                  : "当前平台不支持全局热键（仅 Windows 可用）"
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: hotkeyColumn.implicitHeight + 28
+                        radius: Theme.radius
+                        color: Theme.cardBg
+                        border.width: 1
+                        border.color: Theme.border
+
+                        ColumnLayout {
+                            id: hotkeyColumn
+                            anchors.fill: parent
+                            anchors.margins: 14
+                            spacing: 10
+
+                            SettingSwitch {
+                                label: "启用全局热键"
+                                description: "被其它程序占用的组合键会提示失败，换一个即可"
+                                checked: settings.hotkeysEnabled
+                                enabled: settings.hotkeysAvailable
+                                onToggled: function (value) { settings.setHotkeysEnabled(value) }
+                            }
+
+                            Repeater {
+                                model: settings.hotkeyList
+                                delegate: RowLayout {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    spacing: 10
+
+                                    FluText {
+                                        Layout.fillWidth: true
+                                        text: modelData.label
+                                        font.pixelSize: 12
+                                        color: Theme.textSecondary
+                                    }
+                                    FluTextBox {
+                                        Layout.preferredWidth: 150
+                                        text: modelData.binding
+                                        placeholderText: modelData["default"]
+                                        enabled: settings.hotkeysAvailable && settings.hotkeysEnabled
+                                        onCommit: settings.setHotkey(modelData.action, text)
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+
+                                FluText {
+                                    Layout.fillWidth: true
+                                    text: "格式如 Ctrl+Alt+Space（必须带至少一个修饰键）；回车生效"
+                                    font.pixelSize: 11
+                                    color: Theme.textTertiary
+                                    wrapMode: Text.WordWrap
+                                }
+                                FluButton {
+                                    text: "恢复默认"
+                                    enabled: settings.hotkeysAvailable
+                                    onClicked: settings.resetHotkeys()
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // ═══ 音源 ═══════════════════════════════════
@@ -549,6 +624,81 @@ AppWindow {
                                     }
                                 }
                             }
+                        }
+                    }
+                    SectionHeader {
+                        Layout.fillWidth: true
+                        title: "音源体检"
+                        subtitle: "按最近的搜索与取播放地址结果统计；成功率低的音源会自动排到兜底顺序最后"
+                    }
+                    SettingSwitch {
+                        label: "按健康度自动降级"
+                        description: "关掉后严格按「启用的音源」的顺序兜底"
+                        checked: settings.autoDemote
+                        onToggled: function (value) { settings.setAutoDemote(value) }
+                    }
+                    Repeater {
+                        model: settings.sourceHealthList
+                        delegate: Rectangle {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 46
+                            radius: Theme.radius
+                            color: Theme.cardBg
+                            border.width: 1
+                            border.color: Theme.border
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 14
+                                anchors.rightMargin: 12
+                                spacing: 10
+
+                                FluText {
+                                    Layout.preferredWidth: 110
+                                    text: modelData.name
+                                    font.pixelSize: 12
+                                    color: Theme.textPrimary
+                                    elide: Text.ElideRight
+                                }
+                                FluText {
+                                    Layout.preferredWidth: 84
+                                    text: modelData.rateText
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    color: modelData.degraded ? Theme.warning : Theme.textSecondary
+                                }
+                                FluText {
+                                    Layout.fillWidth: true
+                                    text: modelData.samples > 0
+                                          ? (modelData.statusText + (modelData.avgText !== ""
+                                             ? " · 平均 " + modelData.avgText : ""))
+                                          : "还没有记录"
+                                    font.pixelSize: 11
+                                    color: Theme.textTertiary
+                                    elide: Text.ElideRight
+                                }
+                                FluButton {
+                                    text: "重置"
+                                    onClicked: settings.resetSourceHealth(modelData.id)
+                                }
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        FluText {
+                            Layout.fillWidth: true
+                            text: "只在搜索 / 取地址真的失败时记一笔，空结果不算失败；统计会跟着数据包迁移。"
+                            font.pixelSize: 11
+                            color: Theme.textTertiary
+                            wrapMode: Text.WordWrap
+                        }
+                        FluButton {
+                            text: "全部重置"
+                            onClicked: settings.resetSourceHealth("")
                         }
                     }
                 }
@@ -818,6 +968,14 @@ AppWindow {
                                      + "歌曲按行时间推算（效果略逊，但不再是整行突然亮起）"
                         checked: settings.lyricDynamic
                         onToggled: function (value) { settings.setBool("lyrics.dynamic", value) }
+                    }
+                    SettingSwitch {
+                        objectName: "lyricFallbackSwitch"
+                        label: "跨源歌词兜底"
+                        description: "本曲那个音源没有歌词时，按「歌名 + 歌手 + 时长」去别的音源找一份；"
+                                     + "自动挑的未必对，可在播放页「换歌词」里手动改"
+                        checked: settings.lyricFallback
+                        onToggled: function (value) { settings.setBool("lyrics.fallback", value) }
                     }
 
                     SectionHeader { Layout.fillWidth: true; title: "对齐方式" }
@@ -1238,6 +1396,42 @@ AppWindow {
                             color: Theme.textTertiary
                         }
                     }
+                    SectionHeader {
+                        Layout.fillWidth: true
+                        title: "数据包（备份 / 迁移）"
+                        subtitle: "歌单、收藏、历史、歌词校准与音源统计打成一个文件；换设备时导入即恢复"
+                    }
+                    SettingSwitch {
+                        label: "导出时包含设置"
+                        description: "界面、音源、下载这些设置一起带走；目录类选项按新机器的默认值走"
+                        checked: window.includeConfigInBundle
+                        onToggled: function (value) { window.includeConfigInBundle = value }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        FluButton {
+                            objectName: "exportBundleButton"
+                            text: "导出数据包…"
+                            onClicked: bundleSaveDialog.open()
+                        }
+                        FluButton {
+                            objectName: "importBundleButton"
+                            text: "导入数据包…"
+                            onClicked: bundleOpenDialog.open()
+                        }
+                        FluText {
+                            Layout.fillWidth: true
+                            text: "当前 " + settings.bundleStats.playlists + " 个歌单 / "
+                                  + settings.bundleStats.favorites + " 首收藏 / "
+                                  + settings.bundleStats.history + " 条历史；"
+                                  + "导入前会把现有数据备份到 data/backups/，登录凭据不在包里"
+                            font.pixelSize: 11
+                            color: Theme.textTertiary
+                            wrapMode: Text.WordWrap
+                        }
+                    }
                 }
 
                 // ═══ 关于 ═══════════════════════════════════
@@ -1490,6 +1684,41 @@ AppWindow {
         acceptLabel: "选择"
         rejectLabel: "取消"
         onAccepted: settings.setDownloadDir(selectedFolder.toString())
+    }
+
+    // ── 数据包：导出 / 导入 ─────────────────────────────────
+    FileDialog {
+        id: bundleSaveDialog
+        objectName: "bundleSaveDialog"
+        title: "导出数据包"
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "fmpbackup"
+        nameFilters: ["数据包 (*.fmpbackup)"]
+        onAccepted: settings.exportBundle(selectedFile.toString(), window.includeConfigInBundle)
+    }
+
+    FileDialog {
+        id: bundleOpenDialog
+        objectName: "bundleOpenDialog"
+        title: "选择数据包"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["数据包 (*.fmpbackup)", "所有文件 (*)"]
+        onAccepted: {
+            var url = selectedFile.toString()
+            window.pendingBundleUrl = url
+            var preview = settings.bundlePreview(url)
+            if (preview && preview.schemaVersion !== undefined)
+                importBundleDialog.openWith(preview, url.split("/").pop())
+        }
+    }
+
+    ImportBundleDialog {
+        id: importBundleDialog
+        objectName: "importBundleDialog"
+        onConfirmed: function (mode) {
+            if (window.pendingBundleUrl !== "")
+                settings.importBundle(window.pendingBundleUrl, mode)
+        }
     }
 
     FluContentDialog {

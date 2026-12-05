@@ -30,6 +30,12 @@ data class Track(
     val path: String = "",
     @SerialName("match_source") var matchSource: String = "",
     @SerialName("match_songmid") var matchSongmid: String = "",
+    /**
+     * 歌单导入时没能匹配到可播放版本（见 data/transfer/PlaylistImportService.kt）：
+     * 只保留歌名 / 歌手 / 时长，等用户从曲目菜单里「重新匹配」。
+     * 落盘时跟着 Track 一起走 —— 导入的数据包换台设备打开，占位曲目仍然认得出来。
+     */
+    val missing: Boolean = false,
     @SerialName("added_at") val addedAt: Long = 0L
 ) {
     @Transient
@@ -96,6 +102,13 @@ data class Track(
 
     companion object {
         const val LOCAL_SOURCE = "local"
+        /**
+         * 歌单导入占位曲目的 source。
+         *
+         * 用独立的 source 而不是留空：uid 由 source + songmid 拼成，几百条未匹配
+         * 曲目共用空身份的话，收藏 / 去重 / 播放队列全会串在一起（与桌面端一致）。
+         */
+        const val UNMATCHED_SOURCE = "unmatched"
 
         fun fromMusicInfo(info: MusicInfo): Track = Track(
             source = info.source,

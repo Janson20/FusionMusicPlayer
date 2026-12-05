@@ -33,7 +33,9 @@ object ConfigDefaults {
     "fade_in_ms": 0,
     "remember_progress": true,
     "seek_step_ms": 5000,
-    "restore_session": true
+    "restore_session": true,
+    "rate": 1.0,
+    "sleep_fade_ms": 5000
   },
   "audio": {
     "equalize": true,
@@ -61,7 +63,8 @@ object ConfigDefaults {
     "priority": ["wy", "tx", "kw", "kg", "mg"],
     "fallback": true,
     "prefer_original": true,
-    "concurrency": 6
+    "concurrency": 6,
+    "auto_demote": true
   },
   "account": {
     "provider": "netease",
@@ -95,7 +98,8 @@ object ConfigDefaults {
     "font_size": 17,
     "alignment": "center",
     "desktop_lyric": false,
-    "desktop_lyric_locked": false
+    "desktop_lyric_locked": false,
+    "fallback": true
   },
   "local": {
     "folders": [],

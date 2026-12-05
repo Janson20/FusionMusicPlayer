@@ -10,6 +10,11 @@ from PySide6.QtCore import QAbstractListModel, QByteArray, QModelIndex, Property
 from ..sources.base import MusicInfo
 
 LOCAL_SOURCE = "local"
+#: 歌单导入时没能匹配到可播放版本的**占位曲目**。它没有真实音源身份，
+#: 只保留歌名 / 歌手 / 时长，界面显示成「未匹配」，右键可以重新匹配。
+#: 用独立的 source 而不是留空，是为了让 uid 仍然唯一（否则几百条未匹配曲目
+#: 会全部变成 ":" 这个 uid，收藏 / 去重 / 播放队列都会串在一起）。
+UNMATCHED_SOURCE = "unmatched"
 
 def format_duration(seconds: int | float) -> str:
     """秒 → ``m:ss``。"""
@@ -51,6 +56,8 @@ def source_display(source: str) -> str:
 
     if source == LOCAL_SOURCE:
         return "本地"
+    if source == UNMATCHED_SOURCE:
+        return "未匹配"
     return SOURCE_NAMES.get(source, source)
 
 def normalize_singers(raw: str) -> str:
@@ -101,6 +108,9 @@ class Track:
     # 见 app/core/localmatch.py）。在线曲目留空，此时它自己的 source/songmid 就是身份。
     match_source: str = ""
     match_songmid: str = ""
+    # 歌单导入时没匹配到可播放版本：只保留名字与时长，等用户右键「重新匹配」。
+    # 落盘时跟着 Track 一起走（导入的数据包换台设备打开，占位曲目仍然认得出来）。
+    missing: bool = False
     # 元信息
     added_at: int = 0
     # 推荐理由（「你关注的音乐人新歌」这种）。只用于展示，不进 to_dict，
@@ -259,6 +269,7 @@ def role_names() -> List[bytes]:
         b"qualities",
         b"bestQuality",
         b"path",
+        b"missing",
         b"playCount",
         b"displayName",
         b"reason",

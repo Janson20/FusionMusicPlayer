@@ -65,6 +65,24 @@ class Lyrics {
         return lines.isNotEmpty()
     }
 
+    /*!
+        整体平移用户校准的偏移（毫秒，正数 = 歌词晚出来）。
+
+        必须最后调用：翻译与逐字都是按行时间配对贴上去的，先平移再配对会配不上。
+        行与字一起动，界面的高亮与逐字填充才跟着走。
+    */
+    fun applyUserOffset(offset: Int) {
+        if (offset == 0 || lines.isEmpty()) return
+        for (line in lines) {
+            line.time = max(0, line.time + offset)
+            for (word in line.words) {
+                word.start = max(0, word.start + offset)
+            }
+        }
+        lines.sortBy { it.time }
+        rebuildTimes()
+    }
+
     fun setTranslation(raw: String?) = merge(raw, true)
 
     fun setRoma(raw: String?) = merge(raw, false)

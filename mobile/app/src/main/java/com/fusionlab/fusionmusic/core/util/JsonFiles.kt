@@ -52,12 +52,19 @@ object JsonFiles {
     }
 
     fun writeTextAtomic(file: File, text: String) {
+        writeBytesAtomic(file, text.toByteArray(Charsets.UTF_8))
+    }
+
+    /**
+     * 原子写字节（数据包整包覆盖时用：包里的字节必须原样落地，不能先解码再编码）。
+     */
+    fun writeBytesAtomic(file: File, bytes: ByteArray) {
         val parent = file.parentFile
         parent?.mkdirs()
         val temp = File(parent, file.name + ".tmp")
         try {
             FileOutputStream(temp).use { stream ->
-                stream.write(text.toByteArray(Charsets.UTF_8))
+                stream.write(bytes)
                 stream.fd.sync()
             }
             if (file.exists() && !file.delete()) {

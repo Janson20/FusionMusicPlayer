@@ -24,6 +24,8 @@ object SourceRegistryMeta {
 
     fun display(source: String): String {
         if (source == "local") return "本地"
+        // 歌单导入的占位曲目：真正的「未匹配」提示在曲目角标上，这里给同一口径的短名
+        if (source == "unmatched") return "未匹配"
         return SOURCE_NAMES[source] ?: source
     }
 

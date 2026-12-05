@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.fusionlab.fusionmusic.AppContainer
 import com.fusionlab.fusionmusic.core.model.Track
+import com.fusionlab.fusionmusic.data.store.LibraryStore
 import com.fusionlab.fusionmusic.data.store.Playlist
 import com.fusionlab.fusionmusic.playback.PlaybackController
 import com.fusionlab.fusionmusic.ui.components.FusionEmptyState
@@ -80,6 +81,8 @@ fun LibraryScreen(container: AppContainer) {
     var newPlaylistDialog by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<Playlist?>(null) }
+    // 歌单导入 / 导出：菜单只设置请求，SAF 与进度交给 PlaylistTransferHost
+    var transfer by remember { mutableStateOf<PlaylistTransferRequest?>(null) }
 
     DisposableEffect(Unit) {
         val listener: (String) -> Unit = {
@@ -140,6 +143,10 @@ fun LibraryScreen(container: AppContainer) {
         )
     }
 
+    transfer?.let { request ->
+        PlaylistTransferHost(container, request) { transfer = null }
+    }
+
     if (selectedPlaylist != null) {
         PlaylistDetail(
             container = container,
@@ -185,7 +192,8 @@ fun LibraryScreen(container: AppContainer) {
                         tracks = favorites,
                         emptyTitle = "还没有收藏的歌曲",
                         emptyMessage = "在歌曲菜单或播放页点收藏，喜欢的歌会出现在这里。",
-                        emptyIcon = Icons.Outlined.FavoriteBorder
+                        emptyIcon = Icons.Outlined.FavoriteBorder,
+                        playlistId = LibraryStore.FAVORITES_ID
                     )
                     TAB_HISTORY -> LibraryTrackList(
                         container = container,
@@ -199,7 +207,9 @@ fun LibraryScreen(container: AppContainer) {
                         playlists = playlists,
                         onOpen = { selectedPlaylist = it },
                         onDelete = { deleteTarget = it },
-                        onCreate = { newPlaylistDialog = true }
+                        onCreate = { newPlaylistDialog = true },
+                        onImport = { transfer = PlaylistTransferRequest.Import(it) },
+                        onExport = { transfer = PlaylistTransferRequest.Export(it) }
                     )
                     else -> LocalLibraryTab(container)
                     }
@@ -215,7 +225,9 @@ private fun PlaylistList(
     playlists: List<Playlist>,
     onOpen: (Playlist) -> Unit,
     onDelete: (Playlist) -> Unit,
-    onCreate: () -> Unit
+    onCreate: () -> Unit,
+    onImport: (Playlist) -> Unit,
+    onExport: (Playlist) -> Unit
 ) {
     if (playlists.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -269,6 +281,20 @@ private fun PlaylistList(
                                     onClick = {
                                         menuFor = null
                                         onOpen(playlist)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("导入歌单…") },
+                                    onClick = {
+                                        menuFor = null
+                                        onImport(playlist)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("导出歌单…") },
+                                    onClick = {
+                                        menuFor = null
+                                        onExport(playlist)
                                     }
                                 )
                                 DropdownMenuItem(
@@ -391,7 +417,8 @@ private fun PlaylistDetail(
                         tracks = tracks,
                         emptyTitle = "歌单是空的",
                         emptyMessage = "在歌曲的更多菜单里选择加入歌单，就能把歌曲放进来。",
-                        emptyIcon = Icons.AutoMirrored.Outlined.PlaylistPlay
+                        emptyIcon = Icons.AutoMirrored.Outlined.PlaylistPlay,
+                        playlistId = playlist.id
                     )
                 }
             }

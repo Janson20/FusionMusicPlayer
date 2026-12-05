@@ -30,7 +30,21 @@ data class PlaybackSnapshot(
     val lyrics: Lyrics = Lyrics(),
     val favorite: Boolean = false,
     val mode: PlayMode = PlayMode.LOOP_LIST,
-    val loudnessText: String = ""
+    val loudnessText: String = "",
+    //: 播放倍速（0.5 - 2.0）。换曲与重启都保留
+    val rate: Float = 1.0f,
+    //: 睡眠定时：off / countdown / after_track
+    val sleepMode: String = PlaybackRepository.SLEEP_OFF,
+    //: 倒计时剩余秒数（after_track 与 off 时为 0）
+    val sleepRemainingSec: Int = 0,
+    //: 当前歌词来源说明（手动指定 / 本地 .lrc / 某音源 / 兜底）
+    val lyricSourceLabel: String = "",
+    //: 用户校准的时间轴偏移（毫秒）
+    val lyricOffsetMs: Int = 0,
+    //: 这首歌有没有手动覆盖（换过歌词或拨过偏移）
+    val lyricOverridden: Boolean = false,
+    val lyricSearching: Boolean = false,
+    val lyricCandidates: List<LyricCandidate> = emptyList()
 )
 
 class PlaybackRepository(
@@ -49,6 +63,9 @@ class PlaybackRepository(
 
     init {
         queue.mode = PlayMode.fromName(config.getString("playback.mode", "loop_list"))
+        // 倍速是「用户偏好」而不是「本次会话状态」：启动就摆回去
+        val savedRate = config.getDouble("playback.rate", 1.0).toFloat().coerceIn(0.5f, 2.0f)
+        update { it.copy(rate = savedRate) }
         restoreSession()
     }
 
@@ -81,6 +98,28 @@ class PlaybackRepository(
     fun setLyrics(value: Lyrics) = update { it.copy(lyrics = value) }
 
     fun setLoudnessText(value: String) = update { it.copy(loudnessText = value) }
+
+    /** 设置倍速并持久化（换曲、重启都保留）。 */
+    fun setRate(value: Float) {
+        val rate = value.coerceIn(0.5f, 2.0f)
+        config.setDouble("playback.rate", rate.toDouble())
+        update { it.copy(rate = rate) }
+    }
+
+    /** 睡眠定时状态（倒计时由 PlaybackService 驱动，这里只存给界面看）。 */
+    fun setSleep(mode: String, remainingSec: Int) = update {
+        it.copy(sleepMode = mode, sleepRemainingSec = remainingSec.coerceAtLeast(0))
+    }
+
+    fun setLyricSource(value: String) = update { it.copy(lyricSourceLabel = value) }
+
+    fun setLyricOffset(value: Int) = update { it.copy(lyricOffsetMs = value) }
+
+    fun setLyricOverridden(value: Boolean) = update { it.copy(lyricOverridden = value) }
+
+    fun setLyricSearching(value: Boolean) = update { it.copy(lyricSearching = value) }
+
+    fun setLyricCandidates(value: List<LyricCandidate>) = update { it.copy(lyricCandidates = value) }
 
     fun setCurrent(track: Track?, requested: Track? = track) {
         update {
@@ -252,5 +291,11 @@ class PlaybackRepository(
 
     private inline fun update(block: (PlaybackSnapshot) -> PlaybackSnapshot) {
         state.value = block(state.value)
+    }
+
+    companion object {
+        const val SLEEP_OFF = "off"
+        const val SLEEP_COUNTDOWN = "countdown"
+        const val SLEEP_AFTER_TRACK = "after_track"
     }
 }

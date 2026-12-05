@@ -131,6 +131,8 @@ class AppController(QObject):
     loginRequested = Signal()
     loginTransferRequested = Signal()
     settingsRequested = Signal()
+    #: 全局热键 / 托盘要「把主窗口叫回来」
+    showRequested = Signal()
     systemDarkChanged = Signal()
     trayChanged = Signal()
     closeActionChanged = Signal()
@@ -390,6 +392,11 @@ class AppController(QObject):
     @Slot()
     def openSettings(self) -> None:  # noqa: N802
         self.settingsRequested.emit()
+
+    @Slot()
+    def requestShow(self) -> None:  # noqa: N802
+        """把主窗口从托盘 / 最小化状态叫回来（供全局热键使用）。"""
+        self.showRequested.emit()
 
     @Slot(str)
     def success(self, message: str) -> None:

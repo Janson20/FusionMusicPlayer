@@ -17,7 +17,8 @@ from __future__ import annotations
 import concurrent.futures
 import logging
 import threading
-from typing import Dict, Iterable, List, Optional, Tuple
+import time
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from .base import BaseMusicSource, MusicInfo, QualityLevel, duration_matches
 
@@ -59,6 +60,37 @@ _BUILDERS = {
 
 _instances: Dict[str, BaseMusicSource] = {}
 _lock = threading.RLock()
+_health = None
+
+
+def health():
+    """音源健康度（惰性单例）。
+
+    放在这里而不是各处自己 new 一个：桌面端只有这一处会去请求音源，
+    多份实例各记各的计数，设置页看到的数字就对不上了。
+    """
+    global _health
+    if _health is None:
+        from ..core.source_health import SourceHealth
+
+        _health = SourceHealth()
+    return _health
+
+
+def demote_enabled(config) -> bool:
+    """配置里是否开着「按健康度自动降级」（拿不到配置时按开启处理）。"""
+    try:
+        return bool(config.get("sources.auto_demote", True))
+    except Exception:
+        return True
+
+
+def order_by_health(source_ids: Iterable[str], *, demote: bool = True) -> List[str]:
+    """按健康度重排音源（只降级不剔除，见 core/source_health.py）。"""
+    try:
+        return health().order(source_ids, demote=demote)
+    except Exception:
+        return [str(s) for s in source_ids]
 
 
 def get_source(source_id: str) -> Optional[BaseMusicSource]:
@@ -99,13 +131,20 @@ def search_one(
     """单音源搜索，异常一律吞掉返回空列表。"""
     src = get_source(source_id)
     if src is None:
+        health().record_search(source_id, False, 0)
         return []
+    started = time.perf_counter()
     try:
         page_size = int(src.limits.get("search", limit) or limit)
-        return src.search(keyword, page, min(limit, page_size)) or []
+        items = src.search(keyword, page, min(limit, page_size)) or []
     except Exception as e:
         logger.debug("[%s] 搜索失败: %s", source_id, e)
+        health().record_search(source_id, False, int((time.perf_counter() - started) * 1000))
         return []
+    # 空结果也算一次成功：接口通了只是没搜到（「不存在的歌」不该把音源判成坏源），
+    # 真正的失败是抛异常。
+    health().record_search(source_id, True, int((time.perf_counter() - started) * 1000))
+    return items
 
 
 def search_all(
@@ -171,7 +210,12 @@ def quality_order(
 def get_music_url_exact(
     info: MusicInfo, quality: str = "320k", source_id: Optional[str] = None
 ) -> Optional[str]:
-    """只按**指定档位**取地址，不做降级（降级交给 :func:`quality_order` 的调用方）。"""
+    """只按**指定档位**取地址，不做降级（降级交给 :func:`quality_order` 的调用方）。
+
+    这里**不记健康度**：一个源没有无损档位是正常现象，把「这一档取不到」当成失败
+    会让缺档位的源被误判成坏源。健康度只记「这个源能不能把这首歌放出来」，
+    见 :func:`get_music_url` 与 :func:`resolve_track`。
+    """
     src = get_source(source_id or info.source)
     if src is None:
         return None
@@ -185,12 +229,19 @@ def get_music_url_exact(
 def get_music_url(
     info: MusicInfo, quality: str = "320k", source_id: Optional[str] = None
 ) -> Optional[str]:
-    """获取指定歌曲在指定音源上的播放 URL（内部按档位逐级降级）。"""
+    """获取指定歌曲在指定音源上的播放 URL（内部按档位逐级降级）。
+
+    健康度按**整首歌**记一次：取到任意一档就算成功，全档位都没有才算失败。
+    """
+    key = source_id or info.source
+    started = time.perf_counter()
+    url = None
     for q in quality_order(info, quality, source_id):
         url = get_music_url_exact(info, q, source_id)
         if url:
-            return url
-    return None
+            break
+    health().record_url(key, bool(url), int((time.perf_counter() - started) * 1000))
+    return url
 
 
 def get_lyric(info: MusicInfo, source_id: Optional[str] = None) -> Optional[str]:
@@ -213,6 +264,112 @@ def get_pic_url(info: MusicInfo, source_id: Optional[str] = None) -> Optional[st
     except Exception as e:
         logger.debug("[%s] 取封面失败: %s", info.source, e)
         return None
+
+
+def lyric_candidates(
+    name: str,
+    singer: str = "",
+    interval: int = 0,
+    *,
+    exclude_source: str = "",
+    source_ids: Optional[Iterable[str]] = None,
+    limit: int = 3,
+    timeout_ms: int = 12000,
+) -> List[Dict[str, Any]]:
+    """按「歌名 + 歌手 + 时长」去各音源找歌词，返回候选（每个源最多一条）。
+
+    用于两件事：跨源歌词兜底（自己那个源没有歌词时自动换一个），以及手动搜索
+    （用户嫌自动挑的不对，从候选里换一份）。候选里带上 LRC 正文 —— 界面确认后
+    要把它存进 data/lyrics_overrides.json，下次不必再依赖那个源还能返回同一份。
+
+    只搜前若干个音源：这是兜底路径，不是「全平台对着搜」；而且要给每个源一次
+    搜索 + 一次取歌词，五个源就是十次请求，手动操作够了，自动兜底时调用方可以
+    用 source_ids 收窄。
+    """
+    keyword_source = str(name or "").strip()
+    if not keyword_source:
+        return []
+    ids = [str(s) for s in (source_ids if source_ids is not None else DEFAULT_SEARCH_SOURCES)]
+    if exclude_source:
+        ids = [s for s in ids if s != exclude_source]
+    ids = order_by_health(ids, demote=True)[:5]
+    if not ids:
+        return []
+
+    keyword = f"{keyword_source} {singer}".strip()
+
+    def _try(source_id: str) -> Optional[Dict[str, Any]]:
+        try:
+            from ..core.trackmatch import pick_best
+
+            src = get_source(source_id)
+            if src is None:
+                return None
+            items = search_one(source_id, keyword, page=1, limit=15)
+            if not items:
+                return None
+            best = pick_best(
+                items, keyword_source, singer, interval, prefer_sources=[source_id]
+            )
+            if best is None:
+                return None
+            raw = get_lyric(best, source_id)
+            if not raw or not raw.strip():
+                return None
+            return {
+                "source": source_id,
+                "sourceName": SOURCE_NAMES.get(source_id, source_id),
+                "songmid": str(getattr(best, "songmid", "") or ""),
+                "name": str(getattr(best, "name", "") or ""),
+                "singer": str(getattr(best, "singer", "") or ""),
+                "interval": int(getattr(best, "interval", 0) or 0),
+                "lrc": raw,
+                "preview": _lyric_preview(raw),
+            }
+        except Exception as e:
+            logger.debug("[lyric] %s 搜索歌词失败: %s", source_id, e)
+            return None
+
+    results: Dict[str, Dict[str, Any]] = {}
+    deadline = time.perf_counter() + max(1.0, timeout_ms / 1000.0)
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(ids)))
+    try:
+        futures = {executor.submit(_try, sid): sid for sid in ids}
+        for future in concurrent.futures.as_completed(futures, timeout=max(1.0, deadline - time.perf_counter())):
+            sid = futures[future]
+            try:
+                payload = future.result()
+            except Exception:
+                payload = None
+            if payload:
+                results[sid] = payload
+            if len(results) >= max(1, int(limit)):
+                break
+    except concurrent.futures.TimeoutError:
+        logger.debug("[lyric] 搜索歌词超时，已拿到的候选取 %d 条", len(results))
+    except Exception as e:
+        logger.debug("[lyric] 搜索歌词异常: %s", e)
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+
+    # 按「健康度排序后的音源顺序」输出，界面上的候选次序才是稳定的
+    ordered = [results[sid] for sid in ids if sid in results]
+    return ordered[: max(1, int(limit))]
+
+
+def _lyric_preview(raw: str, count: int = 4) -> List[str]:
+    """取几行纯文本当候选预览（去掉时间戳与元信息标签）。"""
+    import re as _re
+
+    out: List[str] = []
+    for line in str(raw or "").splitlines():
+        text = _re.sub(r"\[[^\]]*\]", "", line).strip()
+        if not text or text.startswith("//"):
+            continue
+        out.append(text)
+        if len(out) >= count:
+            break
+    return out
 
 
 def download_headers(source_id: str) -> Dict[str, str]:
@@ -267,6 +424,8 @@ def resolve_track(
     excluded = set(excluded_sources or [])
     excluded.add(info.source)
     source_ids = [sid for sid in _BUILDERS if sid not in excluded]
+    # 近期稳定失败的源排到最后：兜底本来就慢，再从坏源开始试只是白等
+    source_ids = order_by_health(source_ids)
     if not source_ids:
         return None
 
@@ -274,6 +433,15 @@ def resolve_track(
     order = _quality_attempt_order(quality)
 
     def _try_source(source_id: str):
+        # 一次兜底尝试 = 一个健康度样本：这个源到底能不能放出这首歌
+        started = time.perf_counter()
+        result = _attempt_source(source_id)
+        health().record_url(
+            source_id, result is not None, int((time.perf_counter() - started) * 1000)
+        )
+        return result
+
+    def _attempt_source(source_id: str):
         src = get_source(source_id)
         if src is None:
             return None
@@ -404,7 +572,10 @@ __all__ = [
     "get_music_url_exact",
     "quality_order",
     "get_lyric",
+    "lyric_candidates",
     "get_pic_url",
+    "health",
+    "order_by_health",
     "download_headers",
     "download_cookies",
     "resolve_track",

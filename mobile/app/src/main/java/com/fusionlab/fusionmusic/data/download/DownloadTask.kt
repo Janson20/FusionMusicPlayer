@@ -21,6 +21,7 @@ data class DownloadTask(
     @SerialName("updated_at") val updatedAt: Long = 0L
 ) {
     val running: Boolean get() = status == STATUS_RUNNING || status == STATUS_QUEUED
+    val paused: Boolean get() = status == STATUS_PAUSED
 
     companion object {
         const val STATUS_QUEUED = "queued"
@@ -28,5 +29,7 @@ data class DownloadTask(
         const val STATUS_DONE = "done"
         const val STATUS_FAILED = "failed"
         const val STATUS_CANCELED = "canceled"
+        // 用户主动暂停：半成品与续传信息都留着，恢复时从断点接着下
+        const val STATUS_PAUSED = "paused"
     }
 }

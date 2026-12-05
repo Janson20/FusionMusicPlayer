@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import concurrent.futures
+import hashlib
 import logging
 import os
 import threading
@@ -10,8 +11,9 @@ from typing import Dict, List
 
 from PySide6.QtCore import QObject, Property, Signal, Slot
 
-from ..core import localmatch
-from ..core.models import Track, TrackListModel
+from .. import paths
+from ..core import localmatch, playlist_files, trackmatch
+from ..core.models import UNMATCHED_SOURCE, Track, TrackListModel
 from ..core.resolver import AUDIO_EXTENSIONS, resolve_local_metadata, scan_local_folder
 from ..core.store import (
     FAVORITES_ID,
@@ -25,6 +27,27 @@ from ..core.trackutil import as_track
 from ..paths import normalize_folder
 
 logger = logging.getLogger(__name__)
+
+
+def _placeholder_track(row) -> Track:
+    """把「没匹配到」的一行保留成占位曲目。
+
+    歌名 / 歌手 / 时长照原样留着：用户右键「重新匹配」时还要靠它们再搜一次；
+    uid 用内容摘要而不是留空 —— 几百条未匹配曲目共用同一个 uid 的话，去重、
+    收藏与播放队列全会串在一起。
+    """
+    digest = hashlib.sha1(
+        f"{row.name}|{row.singer}|{row.interval}|{row.album}".encode("utf-8", "ignore")
+    ).hexdigest()[:16]
+    return Track(
+        source=UNMATCHED_SOURCE,
+        songmid=digest,
+        name=str(row.name or "未匹配曲目"),
+        singer=str(row.singer or ""),
+        album=str(row.album or ""),
+        interval=int(row.interval or 0),
+        missing=True,
+    )
 
 
 def _match_one(netease, track: Track) -> bool:
@@ -41,6 +64,12 @@ class _Emitter(QObject):
     scanProgress = Signal(object)
     scanDone = Signal(object)
     remoteTracks = Signal(object)
+    #: 歌单导入：进度 / 一批已解析好的曲目 / 结束汇总
+    importProgress = Signal(object)
+    importBatch = Signal(object)
+    importDone = Signal(object)
+    #: 占位曲目重新匹配成功（playlist_id, 旧 uid, 新曲目）
+    rematchDone = Signal(str, str, object)
 
 
 class LibraryController(QObject):
@@ -53,6 +82,7 @@ class LibraryController(QObject):
     localChanged = Signal()
     scanningChanged = Signal()
     remoteChanged = Signal()
+    importingChanged = Signal()
     message = Signal(str)
     errorOccurred = Signal(str)
     selectionChanged = Signal()
@@ -67,6 +97,10 @@ class LibraryController(QObject):
         self._emitter.scanDone.connect(self._on_scan_done)
         self._emitter.scanProgress.connect(self._on_scan_progress)
         self._emitter.remoteTracks.connect(self._on_remote_tracks)
+        self._emitter.importProgress.connect(self._on_import_progress)
+        self._emitter.importBatch.connect(self._on_import_batch)
+        self._emitter.importDone.connect(self._on_import_done)
+        self._emitter.rematchDone.connect(self._on_rematch_done)
 
         self._tracks_model = TrackListModel()
         self._favorites_model = TrackListModel()
@@ -79,6 +113,16 @@ class LibraryController(QObject):
         self._scan_total = 0
         self._scan_done = 0
         self._scan_phase = ""
+
+        # 歌单导入（工作线程只做解析与联网匹配，落盘一律回主线程）
+        self._importing = False
+        self._import_phase = ""
+        self._import_total = 0
+        self._import_done = 0
+        self._import_matched = 0
+        self._import_missing = 0
+        self._import_playlist_id = ""
+        self._import_cancel = threading.Event()
 
         # 网易云歌单（内存态，不落盘）
         self._remote: List[Dict] = []
@@ -329,6 +373,332 @@ class LibraryController(QObject):
         self.historyChanged.emit()
         self.localChanged.emit()
         self.playlistsChanged.emit()
+
+    # ── 歌单导入 / 导出 ─────────────────────────────────────
+
+    @Property(bool, notify=importingChanged)
+    def importing(self) -> bool:  # noqa: N802
+        return self._importing
+
+    @Property(int, notify=importingChanged)
+    def importProgress(self) -> int:  # noqa: N802
+        if not self._import_total:
+            return 0
+        return int(self._import_done * 100 / self._import_total)
+
+    @Property(str, notify=importingChanged)
+    def importPhase(self) -> str:  # noqa: N802
+        return self._import_phase
+
+    @Property(str, notify=importingChanged)
+    def importDetail(self) -> str:  # noqa: N802
+        """「匹配 120/300 · 已匹配 98 · 未匹配 12」这种一行明细。"""
+        if not self._importing and not self._import_total:
+            return ""
+        return (
+            f"{self._import_done}/{self._import_total} · "
+            f"已匹配 {self._import_matched} · 未匹配 {self._import_missing}"
+        )
+
+    @Property("QVariantList", constant=True)
+    def importFilters(self):  # noqa: N802
+        return list(playlist_files.IMPORT_FILTERS)
+
+    @Property("QVariantList", constant=True)
+    def exportFormats(self):  # noqa: N802
+        return [
+            {"id": fmt, "name": name, "suffix": playlist_files.EXPORT_SUFFIX[fmt]}
+            for fmt, name in (
+                (playlist_files.FORMAT_M3U8, "M3U8 歌单"),
+                (playlist_files.FORMAT_CSV, "CSV 表格"),
+                (playlist_files.FORMAT_JSON, "JSON 歌单"),
+            )
+        ]
+
+    @Slot(str, str, result=bool)
+    def importPlaylist(self, url: str, target_playlist_id: str = "") -> bool:  # noqa: N802
+        """导入歌单文件（M3U8 / CSV / JSON / TXT）。
+
+        文件解析在当前线程（很快），联网匹配放到工作线程（几十到几百次搜索）。
+        目标歌单为空时按文件名新建一个。
+        """
+        if self._importing:
+            self.errorOccurred.emit("已有导入任务在进行")
+            return False
+        path = paths.from_file_url(url) or str(url or "")
+        if not path:
+            self.errorOccurred.emit("没有选择歌单文件")
+            return False
+        try:
+            parsed = playlist_files.load_file(path)
+        except Exception as e:
+            self.errorOccurred.emit(f"读取歌单失败：{e}")
+            return False
+
+        target = str(target_playlist_id or "").strip()
+        if target and target not in (FAVORITES_ID, HISTORY_ID):
+            pl = self._library.get_playlist(target)
+            if pl is None:
+                self.errorOccurred.emit("目标歌单不存在")
+                return False
+            playlist_id, name = pl.id, pl.name
+        else:
+            name = (parsed.name or "导入的歌单").strip() or "导入的歌单"
+            existing = {p.name for p in self._library.playlists()}
+            if name in existing:
+                suffix = 2
+                while f"{name} ({suffix})" in existing:
+                    suffix += 1
+                name = f"{name} ({suffix})"
+            playlist_id = self._library.create_playlist(name).id
+
+        self._importing = True
+        self._import_phase = f"正在匹配「{name}」"
+        self._import_total = len(parsed.rows)
+        self._import_done = 0
+        self._import_matched = 0
+        self._import_missing = 0
+        self._import_playlist_id = playlist_id
+        self._import_cancel = threading.Event()
+        self.importingChanged.emit()
+        self.playlistsChanged.emit()
+
+        source_ids = self._search_source_ids()
+        threading.Thread(
+            target=self._import_worker,
+            args=(playlist_id, parsed, source_ids, self._import_cancel),
+            daemon=True,
+            name="playlist-import",
+        ).start()
+        return True
+
+    @Slot()
+    def cancelImport(self) -> None:  # noqa: N802
+        if self._importing:
+            self._import_cancel.set()
+            self.message.emit("正在停止导入…")
+
+    def _search_source_ids(self) -> List[str]:
+        """参与匹配的音源（按设置里的启用与优先级，最多 4 个）。
+
+        匹配不是「全网对账」：歌名 + 歌手 + 时长的判据已经很严，多搜几个源
+        只是让导入慢一倍，命中率的提升有限。
+        """
+        from ..sources import DEFAULT_SEARCH_SOURCES, SOURCE_NAMES, order_by_health
+
+        enabled = self._config.get("sources.enabled", None)
+        ids: List[str] = []
+        if isinstance(enabled, list):
+            ids = [str(s) for s in enabled if str(s) in SOURCE_NAMES]
+        if not ids:
+            ids = [s for s in DEFAULT_SEARCH_SOURCES if s in SOURCE_NAMES]
+        priority = self._config.get("sources.priority", None)
+        if isinstance(priority, list):
+            order = {str(s): i for i, s in enumerate(priority)}
+            ids.sort(key=lambda s: order.get(s, len(order)))
+        return order_by_health(ids)[:4]
+
+    def _row_to_track(self, row, source_ids: List[str]):
+        """一行 → 可播放的曲目；匹配不到返回 None（由调用方建占位曲目）。"""
+        from .. import sources
+
+        if row.has_identity and sources.is_source_available(row.source):
+            return row.to_track()
+        if row.path and os.path.isfile(str(row.path)):
+            try:
+                from ..core.resolver import resolve_local_metadata
+
+                local = resolve_local_metadata(str(row.path))
+                if local is not None:
+                    return local
+            except Exception as e:
+                logger.debug("导入时读取本地文件失败 %s: %s", row.path, e)
+        name = str(row.name or "").strip()
+        if not name:
+            # 只有音源身份但没有名字：拿身份直接构造，能不能播交给播放时判断
+            return row.to_track() if row.has_identity else None
+        keyword = f"{name} {row.singer}".strip()
+        for source_id in source_ids:
+            items = sources.search_one(source_id, keyword, page=1, limit=10)
+            if not items:
+                continue
+            best = trackmatch.pick_best(
+                items,
+                name,
+                row.singer,
+                int(row.interval or 0),
+                prefer_sources=[source_id],
+            )
+            if best is None:
+                continue
+            track = Track.from_music_info(best)
+            if not track.album and row.album:
+                track.album = row.album
+            return track
+        return None
+
+    def _import_worker(self, playlist_id: str, parsed, source_ids: List[str], cancel) -> None:
+        matched = 0
+        missing = 0
+        done = 0
+        batch: List[Track] = []
+        total = len(parsed.rows)
+        for row in parsed.rows:
+            if cancel.is_set():
+                break
+            track = None
+            try:
+                track = self._row_to_track(row, source_ids)
+            except Exception as e:
+                logger.debug("导入匹配失败「%s」: %s", row.name, e)
+            if track is None:
+                track = _placeholder_track(row)
+                missing += 1
+            else:
+                matched += 1
+            batch.append(track)
+            done += 1
+            if len(batch) >= 15 or done >= total:
+                self._emitter.importBatch.emit(list(batch))
+                batch = []
+            if done % 5 == 0 or done >= total:
+                self._emitter.importProgress.emit({
+                    "done": done, "total": total, "matched": matched, "missing": missing,
+                })
+        self._emitter.importDone.emit({
+            "playlist_id": playlist_id,
+            "done": done,
+            "total": total,
+            "matched": matched,
+            "missing": missing,
+            "canceled": bool(cancel.is_set()),
+        })
+
+    @Slot(object)
+    def _on_import_progress(self, payload) -> None:  # noqa: N802
+        data = dict(payload or {})
+        self._import_done = int(data.get("done") or 0)
+        self._import_total = int(data.get("total") or self._import_total)
+        self._import_matched = int(data.get("matched") or 0)
+        self._import_missing = int(data.get("missing") or 0)
+        self.importingChanged.emit()
+
+    @Slot(object)
+    def _on_import_batch(self, batch) -> None:  # noqa: N802
+        items = [t for t in (batch or []) if isinstance(t, Track)]
+        if not items:
+            return
+        self._library.add_many_to_playlist(self._import_playlist_id, items)
+        self._library.save_if_dirty()
+        if self._selected_id in (self._import_playlist_id, FAVORITES_ID):
+            self._reload_tracks()
+
+    @Slot(object)
+    def _on_import_done(self, payload) -> None:  # noqa: N802
+        data = dict(payload or {})
+        self._importing = False
+        self._import_phase = ""
+        self._import_total = 0
+        self._import_done = 0
+        self._import_matched = 0
+        self._import_missing = 0
+        self.importingChanged.emit()
+        self.playlistsChanged.emit()
+        self._reload_tracks()
+        matched = int(data.get("matched") or 0)
+        missing = int(data.get("missing") or 0)
+        prefix = "导入已停止" if data.get("canceled") else "歌单导入完成"
+        self.message.emit(f"{prefix}：匹配 {matched} 首，未匹配 {missing} 首")
+
+    # ── 歌单导出 ────────────────────────────────────────────
+
+    def _playlist_tracks(self, playlist_id: str):
+        if playlist_id == FAVORITES_ID:
+            return self._library.favorites(), "我喜欢的音乐"
+        pl = self._library.get_playlist(playlist_id)
+        if pl is None:
+            return [], ""
+        return list(pl.songs), pl.name
+
+    @Slot(str, str, str, result=bool)
+    def exportPlaylist(self, playlist_id: str, url: str, fmt: str) -> bool:  # noqa: N802
+        """把歌单导出成 M3U8 / CSV / JSON（url 是另存为对话框给的 file 地址）。"""
+        tracks, name = self._playlist_tracks(str(playlist_id or ""))
+        if not tracks:
+            self.errorOccurred.emit("这个歌单里没有歌曲")
+            return False
+        path = paths.from_file_url(url) or str(url or "")
+        if not path:
+            self.errorOccurred.emit("没有选择保存位置")
+            return False
+        choice = str(fmt or "").lower()
+        if choice not in playlist_files.EXPORT_SUFFIX:
+            suffix = os.path.splitext(path)[1].lower().lstrip(".")
+            choice = suffix if suffix in playlist_files.EXPORT_SUFFIX else playlist_files.FORMAT_M3U8
+        try:
+            count = playlist_files.write_file(path, choice, name, tracks)
+        except Exception as e:
+            self.errorOccurred.emit(f"导出失败：{e}")
+            return False
+        self.message.emit(f"已导出 {count} 首到 {os.path.basename(path)}")
+        return True
+
+    @Slot(str, str, result=str)
+    def exportHint(self, playlist_id: str, fmt: str) -> str:  # noqa: N802
+        """另存为对话框的默认文件名（带正确的扩展名）。"""
+        _tracks, name = self._playlist_tracks(str(playlist_id or ""))
+        return playlist_files.suggest_filename(name or "歌单", str(fmt or playlist_files.FORMAT_M3U8))
+
+    # ── 占位曲目重新匹配 ────────────────────────────────────
+
+    @Slot(str, str, result=bool)
+    def rematchTrack(self, playlist_id: str, uid: str) -> bool:  # noqa: N802
+        """给导入时没匹配上的占位曲目再搜一次。"""
+        pl = self._library.get_playlist(str(playlist_id or ""))
+        if pl is None:
+            return False
+        target = None
+        for track in pl.songs:
+            if track.uid == uid:
+                target = track
+                break
+        if target is None or not target.missing:
+            return False
+        threading.Thread(
+            target=self._rematch_worker,
+            args=(pl.id, target, self._search_source_ids()),
+            daemon=True,
+            name="playlist-rematch",
+        ).start()
+        self.message.emit(f"正在重新匹配「{target.name}」…")
+        return True
+
+    def _rematch_worker(self, playlist_id: str, track: Track, source_ids: List[str]) -> None:
+        found = None
+        try:
+            found = self._row_to_track(
+                playlist_files.ImportRow(
+                    name=track.name,
+                    singer=track.singer,
+                    album=track.album,
+                    interval=int(track.interval or 0),
+                ),
+                source_ids,
+            )
+        except Exception as e:
+            logger.debug("重新匹配失败「%s」: %s", track.name, e)
+        self._emitter.rematchDone.emit(playlist_id, track.uid, found)
+
+    @Slot(str, str, object)
+    def _on_rematch_done(self, playlist_id: str, uid: str, track) -> None:  # noqa: N802
+        if not isinstance(track, Track):
+            self.errorOccurred.emit("仍然没有找到可播放的版本")
+            return
+        if self._library.replace_track(playlist_id, uid, track):
+            self._library.save_if_dirty()
+            self._reload_tracks()
+            self.playlistsChanged.emit()
+            self.message.emit(f"已匹配到「{track.name}」（{track.source_text}）")
 
     # ── 下载完成后加入曲库 ──────────────────────────────────
 

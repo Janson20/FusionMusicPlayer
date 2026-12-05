@@ -31,6 +31,7 @@ from .core.login_qr import TransferQrProvider
 from .core.loudness_service import LoudnessService
 from .core.player import PlayerEngine
 from .core.store import Library
+from .hotkeys import HotkeyManager
 from .lazy import prewarm
 
 logger = logging.getLogger("fusion")
@@ -129,6 +130,8 @@ class Application(QObject):
         self.wiki = SongWikiController(self.player, self)
         self.wiki.watch_player()
         self.settings = SettingsController(self.config, self.loudness)
+        # 全局热键：窗口不在前台也能控制播放（仅 Windows 可用，见 app/hotkeys.py）
+        self.hotkeys = HotkeyManager(self.config)
         self.app = AppController(self.config)
         # 歌曲下载：右键另存为 + 批量下载（引擎在工作线程里跑，见 core/downloader.py）
         self.download = DownloadController(self.config)
@@ -167,6 +170,11 @@ class Application(QObject):
         ctx.setContextProperty("updater", self.updater)
 
         self.engine.warnings.connect(self._on_qml_warning)
+        # 热键要在 QGuiApplication 起来之后注册（注册属于 GUI 线程的消息队列）
+        try:
+            self.hotkeys.apply()
+        except Exception as e:
+            logger.warning("注册全局热键失败: %s", e)
         startup.mark("正在加载界面…", splash=splash, progress=0.55)
 
     # ── 事件接线 ────────────────────────────────────────────
@@ -205,6 +213,11 @@ class Application(QObject):
         # 自动更新：检查结果、下载进度、失败原因都要让用户看见
         self.updater.message.connect(self.app.info)
         self.updater.errorOccurred.connect(self.app.error)
+        # 全局热键：按下后直接驱动播放器（信号在 GUI 线程里发）
+        self.hotkeys.triggered.connect(self._on_hotkey)
+        self.settings.hotkeysChanged.connect(self._reapply_hotkeys)
+        # 数据包导入：曲库 / 配置都可能被整体替换，得重新读一遍
+        self.settings.bundleImported.connect(self._on_bundle_imported)
 
     @Slot(str, str)
     def _on_notify(self, level: str, message: str) -> None:
@@ -213,6 +226,57 @@ class Application(QObject):
             "%s",
             message,
         )
+
+    @Slot(str)
+    def _on_hotkey(self, action: str) -> None:
+        """全局热键 → 播放器动作。"""
+        try:
+            if action == "play_pause":
+                self.player.toggle()
+            elif action == "previous":
+                self.player.previous()
+            elif action == "next":
+                self.player.next()
+            elif action == "volume_up":
+                self.player.setVolume(int(self.player.volume) + 5)
+            elif action == "volume_down":
+                self.player.setVolume(int(self.player.volume) - 5)
+            elif action == "toggle_favorite":
+                self.player.toggleFavorite()
+            elif action == "show_window":
+                self.app.requestShow()
+        except Exception as e:
+            logger.debug("执行全局热键动作失败 %s: %s", action, e)
+
+    @Slot()
+    def _reapply_hotkeys(self) -> None:
+        try:
+            failures = self.hotkeys.apply()
+        except Exception as e:
+            logger.warning("重新注册全局热键失败: %s", e)
+            return
+        if failures:
+            self.app.warn("部分全局热键未生效：" + "；".join(failures))
+
+    @Slot(dict)
+    def _on_bundle_imported(self, result) -> None:
+        """数据包导入后重载内存态（导入本身已经落盘）。"""
+        try:
+            self.library.load()
+            self.library_bridge.refresh_all()
+        except Exception as e:
+            logger.warning("导入后重载曲库失败: %s", e)
+        try:
+            self.player.reloadOverrides()
+        except Exception as e:
+            logger.debug("导入后重载歌词覆盖失败: %s", e)
+        try:
+            from .sources import health
+
+            health().load()
+        except Exception as e:
+            logger.debug("导入后重载音源健康度失败: %s", e)
+        self.settings.changed.emit()
 
     @Slot()
     def _on_settings_changed(self) -> None:
@@ -372,6 +436,10 @@ class Application(QObject):
         except Exception as e:
             logger.debug("停止手机扫码登录服务失败: %s", e)
         try:
+            self.hotkeys.stop()
+        except Exception as e:
+            logger.debug("注销全局热键失败: %s", e)
+        try:
             # 先停下载：正在写的任务要取消掉并删掉 .part，否则会留下半截文件
             self.download.shutdown()
         except Exception as e:
@@ -384,6 +452,13 @@ class Application(QObject):
             self.player.shutdown()
         except Exception as e:
             logger.debug("关闭播放器失败: %s", e)
+        try:
+            # 音源健康度是节流落盘的，退出前补一次，免得最近几次统计丢掉
+            from .sources import health
+
+            health().flush()
+        except Exception as e:
+            logger.debug("写回音源健康度失败: %s", e)
         try:
             self.library.save()
         except Exception as e:

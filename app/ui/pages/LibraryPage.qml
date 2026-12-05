@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import FluentUI
 import ".."
@@ -12,6 +13,10 @@ Item {
     id: control
 
     property int pendingDeleteIndex: -1
+    //: 导出歌单：目标与格式（格式菜单点完再弹另存为）
+    property string exportTargetId: ""
+    property string exportTargetName: ""
+    property string pendingExportFormat: "m3u8"
 
     RowLayout {
         anchors.fill: parent
@@ -52,6 +57,18 @@ Item {
                         iconColor: Theme.accent
                         text: "新建歌单"
                         onClicked: createDialog.openWith("")
+                    }
+
+                    FluIconButton {
+                        objectName: "importPlaylistButton"
+                        Layout.preferredWidth: 28
+                        Layout.preferredHeight: 28
+                        iconSize: 14
+                        iconSource: FluentIcons.FolderOpen
+                        iconColor: Theme.textSecondary
+                        text: "导入歌单文件（M3U8 / CSV / JSON / TXT）"
+                        enabled: !library.importing
+                        onClicked: importPlaylistDialog.open()
                     }
                 }
 
@@ -322,6 +339,46 @@ Item {
                 onActionTriggered: player.playTrackInList(library.tracksModel.allItems(), 0)
             }
 
+            // 导入进度（工作线程在联网匹配，这里只显示进度与停止入口）
+            Rectangle {
+                objectName: "playlistImportBanner"
+                Layout.fillWidth: true
+                Layout.preferredHeight: 40
+                visible: library.importing
+                radius: Theme.radius
+                color: Theme.chipBg
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 8
+                    spacing: 10
+
+                    FluProgressRing {
+                        Layout.preferredWidth: 14
+                        Layout.preferredHeight: 14
+                        strokeWidth: 2
+                        color: Theme.accent
+                    }
+                    FluText {
+                        text: library.importPhase
+                        font.pixelSize: 11
+                        color: Theme.textSecondary
+                    }
+                    FluText {
+                        Layout.fillWidth: true
+                        text: library.importDetail
+                        font.pixelSize: 11
+                        color: Theme.textTertiary
+                        elide: Text.ElideRight
+                    }
+                    FluButton {
+                        text: "停止"
+                        onClicked: library.cancelImport()
+                    }
+                }
+            }
+
             CardPanel {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -376,6 +433,16 @@ Item {
             enabled: !plMenu.targetSystem
             onClicked: library.clearPlaylist(plMenu.targetId)
         }
+        FluMenuItem {
+            objectName: "playlistMenuExport"
+            text: "导出歌单…"
+            enabled: plMenu.targetId !== "__history__"
+            onClicked: {
+                control.exportTargetId = plMenu.targetId
+                control.exportTargetName = plMenu.targetName
+                exportFormatMenu.popup()
+            }
+        }
         FluMenuSeparator { visible: !plMenu.targetSystem }
         FluMenuItem {
             text: "删除歌单"
@@ -415,6 +482,60 @@ Item {
                 return
             library.renamePlaylist(targetId, value)
         }
+    }
+
+    // ══ 导出格式 ════════════════════════════════════════
+    FluMenu {
+        id: exportFormatMenu
+        objectName: "exportFormatMenu"
+        width: 220
+
+        FluMenuItem {
+            text: "导出为 M3U8（别的播放器也认）"
+            onClicked: {
+                control.pendingExportFormat = "m3u8"
+                exportPlaylistDialog.open()
+            }
+        }
+        FluMenuItem {
+            text: "导出为 CSV 表格"
+            onClicked: {
+                control.pendingExportFormat = "csv"
+                exportPlaylistDialog.open()
+            }
+        }
+        FluMenuItem {
+            text: "导出为 JSON（含音源身份，重新导入最准）"
+            onClicked: {
+                control.pendingExportFormat = "json"
+                exportPlaylistDialog.open()
+            }
+        }
+    }
+
+    FileDialog {
+        id: exportPlaylistDialog
+        objectName: "exportPlaylistDialog"
+        title: "导出歌单"
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: control.pendingExportFormat
+        nameFilters: [
+            control.pendingExportFormat === "csv" ? "CSV 表格 (*.csv)"
+            : control.pendingExportFormat === "json" ? "JSON 歌单 (*.json)"
+            : "M3U8 歌单 (*.m3u8)"
+        ]
+        onAccepted: library.exportPlaylist(control.exportTargetId,
+                                          selectedFile.toString(),
+                                          control.pendingExportFormat)
+    }
+
+    FileDialog {
+        id: importPlaylistDialog
+        objectName: "importPlaylistDialog"
+        title: "导入歌单文件"
+        fileMode: FileDialog.OpenFile
+        nameFilters: library.importFilters
+        onAccepted: library.importPlaylist(selectedFile.toString(), "")
     }
 
     // ══ 删除确认 ════════════════════════════════════════

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
@@ -66,6 +67,7 @@ private const val FILTER_ALL = 0
 private const val FILTER_RUNNING = 1
 private const val FILTER_DONE = 2
 private const val FILTER_FAILED = 3
+private const val FILTER_PAUSED = 4
 
 @Composable
 fun DownloadsScreen(container: AppContainer) {
@@ -78,6 +80,7 @@ fun DownloadsScreen(container: AppContainer) {
         FILTER_FAILED -> tasks.filter {
             it.status == DownloadTask.STATUS_FAILED || it.status == DownloadTask.STATUS_CANCELED
         }
+        FILTER_PAUSED -> tasks.filter { it.paused }
         else -> tasks
     }
     val coverUrls = remember(tasks.map { it.id }) { tasks.map { it.track.cover } }
@@ -88,6 +91,12 @@ fun DownloadsScreen(container: AppContainer) {
             title = "下载",
             subtitle = "离线缓存与任务状态",
             actions = {
+                IconButton(
+                    onClick = { repository.pauseAll() },
+                    enabled = tasks.any { it.running }
+                ) {
+                    Icon(Icons.Outlined.Pause, contentDescription = "全部暂停")
+                }
                 IconButton(
                     onClick = { repository.clearFinished() },
                     enabled = tasks.any { it.status == DownloadTask.STATUS_DONE }
@@ -104,10 +113,16 @@ fun DownloadsScreen(container: AppContainer) {
                     contentColor = MaterialTheme.colorScheme.primary,
                     divider = {}
                 ) {
-                    listOf("全部", "进行中", "已完成", "失败").forEachIndexed { index, label ->
+                    listOf(
+                        FILTER_ALL to "全部",
+                        FILTER_RUNNING to "进行中",
+                        FILTER_PAUSED to "已暂停",
+                        FILTER_DONE to "已完成",
+                        FILTER_FAILED to "失败"
+                    ).forEach { (value, label) ->
                         Tab(
-                            selected = filter == index,
-                            onClick = { filter = index },
+                            selected = filter == value,
+                            onClick = { filter = value },
                             text = { Text(label, style = MaterialTheme.typography.labelLarge) }
                         )
                     }
@@ -132,6 +147,8 @@ fun DownloadsScreen(container: AppContainer) {
                                 DownloadCard(
                                     task = task,
                                     onCancel = { repository.cancel(task.id) },
+                                    onPause = { repository.pause(task.id) },
+                                    onResume = { repository.resume(task.id) },
                                     onRetry = { repository.retry(task.id) },
                                     onRemove = { repository.remove(task.id) },
                                     onOpen = { openDownloaded(container, task.targetPath) },
@@ -150,6 +167,8 @@ fun DownloadsScreen(container: AppContainer) {
 private fun DownloadCard(
     task: DownloadTask,
     onCancel: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
     onRetry: () -> Unit,
     onRemove: () -> Unit,
     onOpen: () -> Unit,
@@ -192,7 +211,14 @@ private fun DownloadCard(
                     )
                 }
                 when {
-                    task.running -> TextButton(onClick = onCancel) { Text("取消") }
+                    task.running -> TextButton(onClick = onPause) {
+                        Icon(Icons.Outlined.Pause, contentDescription = null)
+                        Text("暂停")
+                    }
+                    task.paused -> FilledTonalButton(onClick = onResume) {
+                        Icon(Icons.Outlined.PlayArrow, contentDescription = null)
+                        Text("继续")
+                    }
                     task.status == DownloadTask.STATUS_DONE -> {
                         FilledTonalButton(onClick = onPlay) {
                             Icon(Icons.Outlined.PlayArrow, contentDescription = null)
@@ -212,6 +238,30 @@ private fun DownloadCard(
                         expanded = menuOpen,
                         onDismissRequest = { menuOpen = false }
                     ) {
+                        if (task.running) {
+                            DropdownMenuItem(
+                                text = { Text("取消下载") },
+                                leadingIcon = {
+                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = null)
+                                },
+                                onClick = {
+                                    menuOpen = false
+                                    onCancel()
+                                }
+                            )
+                        }
+                        if (task.paused) {
+                            DropdownMenuItem(
+                                text = { Text("继续下载") },
+                                leadingIcon = {
+                                    Icon(Icons.Outlined.PlayArrow, contentDescription = null)
+                                },
+                                onClick = {
+                                    menuOpen = false
+                                    onResume()
+                                }
+                            )
+                        }
                         if (task.status == DownloadTask.STATUS_DONE && task.targetPath.isNotBlank()) {
                             DropdownMenuItem(
                                 text = { Text("用其他应用打开") },
@@ -237,7 +287,7 @@ private fun DownloadCard(
                     }
                 }
             }
-            if (task.running) {
+            if (task.running || task.paused) {
                 val progress = if (task.total > 0) {
                     (task.progress.toFloat() / task.total).coerceIn(0f, 1f)
                 } else {
@@ -310,6 +360,7 @@ private fun openDownloaded(container: AppContainer, path: String) {
 
 private fun statusText(task: DownloadTask): String = when (task.status) {
     DownloadTask.STATUS_QUEUED -> "等待中"
+    DownloadTask.STATUS_PAUSED -> "已暂停 · 可继续下载"
     DownloadTask.STATUS_RUNNING -> "下载中 " + percent(task)
     DownloadTask.STATUS_DONE -> "已完成 · " + (
         task.actualQuality.takeIf { it.isNotBlank() }?.let { qualityLabel(it) } ?: "未知音质"

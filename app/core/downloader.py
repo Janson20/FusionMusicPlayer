@@ -19,9 +19,11 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import queue
+import re
 import shutil
 import threading
 import time
@@ -33,7 +35,7 @@ from .models import LOCAL_SOURCE, Track
 from .trackutil import as_track, field
 from ..lazy import requests
 from ..sources.base import QualityLevel
-from .. import paths
+from .. import jsonio, paths
 from ..units import human_size, to_int
 
 logger = logging.getLogger(__name__)
@@ -50,9 +52,15 @@ STATE_DONE = "done"
 STATE_FAILED = "failed"
 STATE_CANCELED = "canceled"
 STATE_SKIPPED = "skipped"
+#: 用户主动暂停：半成品与续传信息都留着，恢复时从断点接着下
+STATE_PAUSED = "paused"
 
 ACTIVE_STATES = (STATE_QUEUED, STATE_RESOLVING, STATE_DOWNLOADING, STATE_WRITING)
 FINISHED_STATES = (STATE_DONE, STATE_FAILED, STATE_CANCELED, STATE_SKIPPED)
+#: 处于这些状态时可以按暂停（已暂停的不能再暂停）
+PAUSABLE_STATES = (STATE_QUEUED, STATE_RESOLVING, STATE_DOWNLOADING)
+#: 暂停相关的异常：走的是「保留半成品」这条路，与取消严格分开
+PAUSED_META_VERSION = 1
 
 STATE_TEXTS: Dict[str, str] = {
     STATE_QUEUED: "排队中",
@@ -63,6 +71,7 @@ STATE_TEXTS: Dict[str, str] = {
     STATE_FAILED: "失败",
     STATE_CANCELED: "已取消",
     STATE_SKIPPED: "已跳过",
+    STATE_PAUSED: "已暂停",
 }
 
 # ── 音质 ────────────────────────────────────────────────────────
@@ -97,6 +106,8 @@ CONNECT_TIMEOUT = 15
 READ_TIMEOUT = 60
 #: 进度里「速度」的刷新间隔（秒）
 SPEED_WINDOW = 0.5
+#: 续传信息（.part.json）的落盘间隔（秒）。太频繁会拖慢下载，太稀疏则断电丢得多
+META_SAVE_INTERVAL = 2.0
 
 
 class DownloadError(Exception):
@@ -104,7 +115,11 @@ class DownloadError(Exception):
 
 
 class _Canceled(Exception):
-    """内部信号：用户取消了任务。"""
+    """内部信号：用户取消了任务（半成品要删掉）。"""
+
+
+class _Paused(Exception):
+    """内部信号：用户暂停了任务（半成品与续传信息要留着）。"""
 
 
 class _UrlExpired(Exception):
@@ -302,8 +317,8 @@ class DownloadItem:
 
     __slots__ = ("id", "track", "options", "index", "quality_actual", "state", "target",
                  "received", "total", "speed", "error", "warning", "fallback",
-                 "created_at", "started_at", "finished_at", "cancel_event",
-                 "_last_tick", "_last_bytes")
+                 "created_at", "started_at", "finished_at", "cancel_event", "pause_event",
+                 "part_path", "_last_tick", "_last_bytes")
 
     def __init__(self, item_id: int, track: Track, options: DownloadOptions, index: int = 0):
         self.id = int(item_id)
@@ -323,6 +338,10 @@ class DownloadItem:
         self.started_at = 0.0
         self.finished_at = 0.0
         self.cancel_event = threading.Event()
+        #: 暂停请求：与取消分开两个事件，恢复时不必重头开始
+        self.pause_event = threading.Event()
+        #: 半成品路径（暂停 / 取消 / 移除时要按它清文件与续传信息）
+        self.part_path = ""
         self._last_tick = 0.0
         self._last_bytes = 0
 
@@ -349,6 +368,19 @@ class DownloadItem:
         return self.cancel_event.is_set()
 
     @property
+    def paused(self) -> bool:
+        return self.state == STATE_PAUSED
+
+    @property
+    def pause_requested(self) -> bool:
+        return self.pause_event.is_set()
+
+    @property
+    def pausable(self) -> bool:
+        """这条任务现在能不能按暂停（已暂停 / 已结束都不行）。"""
+        return self.state in PAUSABLE_STATES
+
+    @property
     def active(self) -> bool:
         return self.state in ACTIVE_STATES
 
@@ -369,6 +401,7 @@ class DownloadItem:
     def begin_run(self) -> None:
         """开始（或重试）一次下载：清掉上一次的痕迹，换一个全新的取消事件。"""
         self.cancel_event = threading.Event()
+        self.pause_event = threading.Event()
         self.state = STATE_QUEUED
         self.received = 0
         self.total = 0
@@ -383,8 +416,21 @@ class DownloadItem:
         self._last_tick = 0.0
         self._last_bytes = 0
 
+    def begin_resume(self) -> None:
+        """从暂停里恢复：**保留**已下载的字节数，只清掉「停」的信号。"""
+        self.cancel_event = threading.Event()
+        self.pause_event = threading.Event()
+        self.state = STATE_QUEUED
+        self.error = ""
+        self.speed = 0.0
+        self._last_tick = 0.0
+        self._last_bytes = self.received
+
     def request_cancel(self) -> None:
         self.cancel_event.set()
+
+    def request_pause(self) -> None:
+        self.pause_event.set()
 
     def tick(self, received: int, total: int = -1) -> None:
         """更新进度（``total <= 0`` 表示不知道总大小，保持不变）。"""
@@ -425,6 +471,10 @@ class DownloadItem:
             "stateText": STATE_TEXTS.get(self.state, self.state),
             "active": self.active,
             "finished": self.finished,
+            # 暂停与恢复：界面据此决定显示「暂停」还是「继续」按钮
+            "paused": self.paused,
+            "pausable": self.pausable,
+            "canResume": self.paused,
             "progress": round(self.progress, 4),
             "received": self.received,
             "total": self.total,
@@ -467,25 +517,40 @@ def download_session() -> requests.Session:
         return _session
 
 
-def cleanup_stale_parts(directory: str) -> int:
-    """删掉下载目录里残留的 ``*.part``（上次异常退出留下的半成品）。
+def cleanup_stale_parts(directory: str, *, max_age_days: int = 7) -> int:
+    """清掉下载目录里**没人认领**的半成品。
 
-    只在启动时调用：那一刻不可能有正在写的任务，所以不按时间判断 —— 留着它们只会
-    让用户看到一个「永远下不完」的文件。
+    带 `.part.json` 的半成品是「用户暂停」或「还能接着下」的任务，不能像以前
+    那样一启动就删 —— 那等于把暂停静默变成了取消。判据分两种：
+
+    * 没有续传信息：删（旧版本留下的，无法确认进度）；
+    * 有续传信息但超过 max_age_days 没动过：删（用户早就不打算继续了）。
+
+    只在启动时调用：那一刻不可能有正在写的任务。
     """
     removed = 0
+    cutoff = time.time() - max(0, int(max_age_days)) * 86400
     try:
         candidates = list(Path(str(directory or "")).glob("*.part"))
     except OSError:
         return 0
     for path in candidates:
+        meta_path = _meta_path(path)
+        if meta_path.exists():
+            try:
+                fresh = meta_path.stat().st_mtime >= cutoff
+            except OSError:
+                fresh = False
+            if fresh:
+                continue
         try:
             path.unlink()
             removed += 1
         except OSError:
             continue
+        _drop_meta(path)
     if removed:
-        logger.info("清理了 %d 个未完成的下载文件（*.part）", removed)
+        logger.info("清理了 %d 个过期 / 无法续传的半成品", removed)
     return removed
 
 
@@ -602,16 +667,110 @@ class DownloadManager:
 
     def cancel(self, item_id: Any) -> bool:
         item = self.item(item_id)
-        if item is None or not item.active:
+        if item is None or not (item.active or item.paused):
             return False
         item.request_cancel()
         if item.state == STATE_QUEUED:
             # 还没被 worker 取走：直接落状态，等它拿到时一眼就知道该跳过
             self._finish(item, STATE_CANCELED, "已取消")
+        elif item.paused:
+            # 暂停中的任务没有 worker 在跑，得在这里自己收拾半成品
+            self._discard_part(item)
+            self._finish(item, STATE_CANCELED, "已取消")
         return True
 
     def cancel_all(self) -> int:
         return sum(1 for item in self.items() if self.cancel(item.id))
+
+    def pause(self, item_id: Any) -> bool:
+        """暂停一条任务：半成品与续传信息留着，恢复时从断点继续。"""
+        item = self.item(item_id)
+        if item is None or not item.pausable:
+            return False
+        item.request_pause()
+        if item.state == STATE_QUEUED:
+            # 还没被 worker 取走：直接落状态，等它拿到时一眼就知道该跳过
+            self._pause(item)
+        return True
+
+    def pause_all(self) -> int:
+        return sum(1 for item in self.items() if self.pause(item.id))
+
+    def resume(self, item_id: Any) -> bool:
+        item = self.item(item_id)
+        if item is None or not item.paused:
+            return False
+        item.begin_resume()
+        self._ensure_workers()
+        self._queue.put(item)
+        self._emit("queued", item)
+        return True
+
+    def restore_paused(self, directory: str) -> int:
+        """启动时扫描下载目录，把带续传信息的半成品恢复成「已暂停」任务。
+
+        没有这一步，暂停就只是「这次运行里有效」：重启程序后半成品会被当成垃圾
+        清掉，用户看到的是「任务没了，还得重新下」。
+        """
+        try:
+            metas = sorted(Path(str(directory or "")).glob("*.part.json"))
+        except OSError:
+            return 0
+        restored = 0
+        with self._lock:
+            known = {str(item.part_path) for item in self._items.values() if item.part_path}
+            for meta_path in metas:
+                part = Path(str(meta_path)[: -len(".json")])
+                if str(part) in known or not part.exists():
+                    continue
+                data = _read_meta(part)
+                if not data:
+                    continue
+                track = Track.from_dict(data.get("track") or {})
+                options_data = data.get("options") or {}
+                if not track.name or not isinstance(options_data, dict):
+                    continue
+                try:
+                    options = DownloadOptions(
+                        **{
+                            k: v
+                            for k, v in options_data.items()
+                            if k in DownloadOptions.__slots__
+                        }
+                    )
+                except TypeError:
+                    continue
+                self._seq += 1
+                item = DownloadItem(self._seq, track, options, index=0)
+                item.state = STATE_PAUSED
+                item.part_path = str(part)
+                item.received = int(data.get("received") or 0)
+                item.total = int(data.get("total") or 0)
+                item.target = str(options.target or "")
+                self._items[item.id] = item
+                self._order.append(item.id)
+                known.add(str(part))
+                restored += 1
+                self._emit("state", item)
+        if restored:
+            logger.info("恢复了 %d 个暂停中的下载任务", restored)
+        return restored
+
+    def _pause(self, item: DownloadItem) -> None:
+        item.state = STATE_PAUSED
+        item.speed = 0.0
+        item.finished_at = 0.0
+        self._emit("state", item)
+
+    def _discard_part(self, item: DownloadItem) -> None:
+        """删掉半成品与续传信息（暂停中被取消 / 移除时用）。"""
+        path = str(item.part_path or "")
+        if not path:
+            return
+        part = Path(path)
+        _unlink(part)
+        _drop_meta(part)
+        item.part_path = ""
 
     def retry(self, item_id: Any) -> bool:
         item = self.item(item_id)
@@ -624,10 +783,13 @@ class DownloadManager:
         return True
 
     def remove(self, item_id: Any) -> bool:
-        """从列表里移除一条**已结束**的任务（进行中的不许删）。"""
+        """从列表里移除一条**已结束**（或已暂停）的任务（进行中的不许删）。"""
         item = self.item(item_id)
-        if item is None or not item.finished:
+        if item is None or not (item.finished or item.paused):
             return False
+        if item.paused:
+            # 移除暂停中的任务等于放弃它：半成品留着只会变成没人认领的垃圾
+            self._discard_part(item)
         with self._lock:
             self._items.pop(item.id, None)
             if item.id in self._order:
@@ -677,7 +839,13 @@ class DownloadManager:
                 if item.canceled or item.state == STATE_CANCELED:
                     self._finish(item, STATE_CANCELED, "已取消")
                     continue
+                if item.pause_requested or item.paused:
+                    self._pause(item)
+                    continue
                 self._run_item(item)
+            except _Paused:
+                # 半成品与续传信息都留着（清理在 _run_item 的 finally 里按状态判断）
+                self._pause(item)
             except _Canceled:
                 self._finish(item, STATE_CANCELED, "已取消")
             except DownloadError as e:
@@ -711,6 +879,8 @@ class DownloadManager:
             return
 
         part = guess.with_name(guess.name + ".part")
+        # 记下半成品路径：暂停 / 取消 / 移除时按它清文件与续传信息
+        item.part_path = str(part)
         item.started_at = time.time()
         try:
             self._set_state(item, STATE_RESOLVING)
@@ -740,10 +910,19 @@ class DownloadManager:
             self._write_extras(item, final)
             item.finished_at = time.time()
             self._finish(item, STATE_DONE, "")
+        except _Paused:
+            # 暂停是唯一一种**要保留半成品**的退出：边写边把续传信息落盘，
+            # 下次（哪怕重启程序）从断点接着下
+            _write_meta(part, item, url="", received=item.received, total=item.total)
+            raise
         finally:
             # 走到这里说明要么已经改名成功（part 不存在），要么中途失败 / 取消：
-            # 一律清掉半成品，绝不留下会被本地扫描当成歌曲的残缺文件
-            _unlink(part)
+            # 一律清掉半成品，绝不留下会被本地扫描当成歌曲的残缺文件。
+            # 只有「已暂停」例外 —— 那是用户还要继续下的任务。
+            if item.state != STATE_PAUSED:
+                _unlink(part)
+                _drop_meta(part)
+                item.part_path = ""
 
     def _prepare_directory(self, value: str) -> Path:
         directory = Path(str(value or "").strip() or default_directory(self._config))
@@ -799,7 +978,7 @@ class DownloadManager:
             try:
                 self._download_stream(item, url, part)
                 return
-            except _Canceled:
+            except (_Canceled, _Paused):
                 raise
             except _UrlExpired as e:
                 if attempt >= DOWNLOAD_ATTEMPTS:
@@ -820,11 +999,28 @@ class DownloadManager:
         raise DownloadError(last_error or "下载失败")
 
     def _download_stream(self, item: DownloadItem, url: str, part: Path) -> None:
+        """下载一段，支持从半成品续传。
+
+        续传的正确性靠三条判据，缺一不可：
+
+        1. 半成品的大小与续传信息里记的字节数一致（否则说明上次没写干净）；
+        2. 服务端回了 206，且 Content-Range 的起点正是我们请求的位置；
+        3. 服务端给的总大小与续传信息里记的一致（音源换了文件就不能拼）。
+
+        服务端忽略 Range 回了 200 时**不能**把那一段直接拼到半成品后面 ——
+        那样得到的是一个前半段旧文件 + 后半段新文件的混合物。这时从头写。
+        """
         from .. import sources
 
-        headers = sources.download_headers(item.track.source)
+        headers = dict(sources.download_headers(item.track.source) or {})
         cookies = sources.download_cookies(item.track.source)
         part.parent.mkdir(parents=True, exist_ok=True)
+
+        meta = _read_meta(part)
+        resume_from = _resume_offset(part, meta)
+        if resume_from:
+            headers["Range"] = f"bytes={resume_from}-"
+
         with download_session().get(
             url,
             headers=headers,
@@ -835,24 +1031,66 @@ class DownloadManager:
         ) as resp:
             status = int(resp.status_code)
             # 403 / 404 基本都是签名过期或已下架，重试同一个地址没用
-            if status in (401, 403, 404, 410, 416):
+            if status in (401, 403, 404, 410):
                 raise _UrlExpired(f"HTTP {status}")
+            if status == 416:
+                # Range 越界（半成品比服务端那份还长 / 对方换了文件）：整份重来
+                _unlink(part)
+                _drop_meta(part)
+                raise _UrlExpired("HTTP 416")
             if status >= 400:
                 raise requests.HTTPError(f"HTTP {status}", response=resp)
-            total = to_int(resp.headers.get("Content-Length"), minimum=0)
-            item.tick(0, total)
+
+            total = 0
             received = 0
-            with open(part, "wb") as handle:
+            mode = "wb"
+            if resume_from and status == 206:
+                start, range_total = _parse_content_range(resp.headers.get("Content-Range"))
+                known_total = int((meta or {}).get("total") or 0)
+                same_file = (
+                    start == resume_from
+                    and (not range_total or not known_total or range_total == known_total)
+                )
+                if same_file:
+                    received = resume_from
+                    total = range_total or known_total
+                    mode = "ab"
+            if mode == "wb":
+                total = to_int(resp.headers.get("Content-Length"), minimum=0)
+
+            item.tick(received, total)
+            _write_meta(
+                part,
+                item,
+                url=url,
+                received=received,
+                total=total,
+                etag=str(resp.headers.get("ETag") or ""),
+                last_modified=str(resp.headers.get("Last-Modified") or ""),
+            )
+            last_save = time.monotonic()
+
+            with open(part, mode) as handle:
                 for chunk in resp.iter_content(CHUNK_SIZE):
                     if item.canceled:
                         raise _Canceled
+                    if item.pause_requested:
+                        # 先 flush 再写续传信息：记下的字节数必须真的在盘上
+                        handle.flush()
+                        _write_meta(part, item, url=url, received=received, total=total)
+                        raise _Paused
                     if not chunk or not isinstance(chunk, (bytes, bytearray)):
                         continue
                     handle.write(chunk)
                     received += len(chunk)
                     item.tick(received, total)
+                    now = time.monotonic()
+                    if now - last_save >= META_SAVE_INTERVAL:
+                        last_save = now
+                        _write_meta(part, item, url=url, received=received, total=total)
         if received <= 0:
             raise DownloadError("音源返回了空内容")
+        _drop_meta(part)
 
     def _validate(self, item: DownloadItem, part: Path) -> None:
         from . import resolver
@@ -948,6 +1186,82 @@ def _unlink(path: Path) -> None:
         Path(path).unlink(missing_ok=True)
     except OSError:
         pass
+
+
+# ── 续传信息（.part.json）────────────────────────────────────
+
+
+def _meta_path(part: Path) -> Path:
+    """半成品的续传信息与它同目录同名，加一个 .json：song.mp3.part.json。"""
+    return Path(part).with_name(Path(part).name + ".json")
+
+
+def _read_meta(part: Path) -> Dict[str, Any]:
+    try:
+        raw = _meta_path(part).read_text(encoding="utf-8")
+        data = json.loads(raw)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write_meta(
+    part: Path,
+    item: "DownloadItem",
+    *,
+    url: str = "",
+    received: int = 0,
+    total: int = 0,
+    etag: str = "",
+    last_modified: str = "",
+) -> None:
+    """写续传信息：曲目与选项也一起存，重启之后能恢复出完整的任务行。"""
+    payload = {
+        "version": PAUSED_META_VERSION,
+        "updated_at": int(time.time()),
+        "url": str(url or ""),
+        "etag": str(etag or ""),
+        "last_modified": str(last_modified or ""),
+        "received": int(received or 0),
+        "total": int(total or 0),
+        "quality": item.quality_actual or item.options.quality,
+        "track": item.track.to_dict(),
+        "options": item.options.snapshot(),
+    }
+    try:
+        jsonio.atomic_write_json(_meta_path(part), payload, indent=1)
+    except OSError as e:
+        logger.debug("写入续传信息失败: %s", e)
+
+
+def _drop_meta(part: Path) -> None:
+    _unlink(_meta_path(part))
+
+
+def _resume_offset(part: Path, meta: Dict[str, Any]) -> int:
+    """半成品能续传吗：大小必须与续传信息里记的字节数一模一样。"""
+    if not meta:
+        return 0
+    try:
+        size = Path(part).stat().st_size
+    except OSError:
+        return 0
+    received = int(meta.get("received") or 0)
+    if size <= 0 or received != size:
+        return 0
+    return size
+
+
+def _parse_content_range(value: Any) -> Tuple[int, int]:
+    """解析 Content-Range：返回 (起点, 总大小)。解析不出来时给 (0, 0)。"""
+    text = str(value or "").strip()
+    match = re.match(r"bytes\s+(\d+)-(\d+)/(\d+|\*)", text)
+    if not match:
+        return (0, 0)
+    start = int(match.group(1))
+    tail = match.group(3)
+    total = 0 if tail == "*" else int(tail)
+    return (start, total)
 
 
 def _describe_os_error(error: OSError) -> str:

@@ -24,11 +24,12 @@ class DownloadRepository(context: Context) {
         val loaded = JsonFiles.read(file, emptyList<DownloadTask>(), JsonFiles.pretty)
         val recovered = loaded.map {
             if (it.status == DownloadTask.STATUS_RUNNING) {
+                // 半成品与续传信息都在缓存目录里，重新排队后会从断点继续，
+                // 所以这里不必把进度清零（清了只会让人以为要重下）
                 it.copy(
                     status = DownloadTask.STATUS_QUEUED,
-                    progress = 0L,
                     speed = 0L,
-                    error = "上次下载被中断，已重新排队",
+                    error = "上次下载被中断，已重新排队（会从断点继续）",
                     updatedAt = System.currentTimeMillis()
                 )
             } else {
@@ -76,6 +77,39 @@ class DownloadRepository(context: Context) {
         startService()
     }
 
+    /** 暂停：半成品与写盘信息留着，恢复时从断点继续。 */
+    fun pause(id: String) {
+        update(id) {
+            if (it.status != DownloadTask.STATUS_QUEUED && it.status != DownloadTask.STATUS_RUNNING) return@update it
+            it.copy(status = DownloadTask.STATUS_PAUSED, speed = 0L, updatedAt = System.currentTimeMillis())
+        }
+    }
+
+    fun pauseAll(): Int {
+        var count = 0
+        synchronized(lock) {
+            val current = state.value.map {
+                if (it.status == DownloadTask.STATUS_QUEUED || it.status == DownloadTask.STATUS_RUNNING) {
+                    count += 1
+                    it.copy(status = DownloadTask.STATUS_PAUSED, speed = 0L, updatedAt = System.currentTimeMillis())
+                } else {
+                    it
+                }
+            }
+            state.value = current
+            saveLocked(current)
+        }
+        return count
+    }
+
+    fun resume(id: String) {
+        update(id) {
+            if (it.status != DownloadTask.STATUS_PAUSED) return@update it
+            it.copy(status = DownloadTask.STATUS_QUEUED, speed = 0L, updatedAt = System.currentTimeMillis())
+        }
+        startService()
+    }
+
     fun retry(id: String) {
         update(id) {
             it.copy(
@@ -97,11 +131,20 @@ class DownloadRepository(context: Context) {
             state.value = current
             saveLocked(current)
         }
+        // 移除暂停中的任务等于放弃它：半成品留着只会变成没人认领的垃圾
+        val temp = File(File(appContext.filesDir, "data/cache/downloads"), id + ".part")
+        temp.delete()
+        File(temp.parentFile, temp.name + ".json").delete()
     }
 
     fun clearFinished() {
         synchronized(lock) {
-            val current = state.value.filter { it.status == DownloadTask.STATUS_QUEUED || it.status == DownloadTask.STATUS_RUNNING }
+            // 暂停中的任务既没在跑也没结束，清「已完成」时不能顺手把它们清掉
+            val current = state.value.filter {
+                it.status == DownloadTask.STATUS_QUEUED ||
+                    it.status == DownloadTask.STATUS_RUNNING ||
+                    it.status == DownloadTask.STATUS_PAUSED
+            }
             state.value = current
             saveLocked(current)
         }
@@ -154,6 +197,10 @@ class DownloadRepository(context: Context) {
             speed = 0L,
             updatedAt = System.currentTimeMillis()
         )
+    }
+
+    fun markPaused(id: String) = update(id) {
+        it.copy(status = DownloadTask.STATUS_PAUSED, speed = 0L, updatedAt = System.currentTimeMillis())
     }
 
     fun nextQueued(limit: Int): List<DownloadTask> = synchronized(lock) {

@@ -299,6 +299,55 @@ class Library:
             self._touch("playlists")
             return True
 
+    def add_many_to_playlist(self, playlist_id: str, tracks: Iterable[Track]) -> int:
+        """一次加一批（导歌单用）：只触发一次变更通知。
+
+        逐条 add_to_playlist 的话，每加一首都会重载一次列表模型 —— 几百首的
+        导入会变成 O(n^2)，界面一直卡在「正在导入」上。
+        """
+        added = 0
+        with self._lock:
+            pl = self.get_playlist(playlist_id)
+            if pl is None:
+                return 0
+            for track in tracks or []:
+                if track is None:
+                    continue
+                if any(existing.same_song(track) for existing in pl.songs):
+                    continue
+                track.added_at = int(time.time() * 1000)
+                pl.songs.append(track)
+                added += 1
+            if added:
+                pl.updated_at = time.time()
+                if playlist_id == FAVORITES_ID:
+                    self._favorites = list(pl.songs)
+                self._touch("playlists")
+        return added
+
+    def replace_track(self, playlist_id: str, uid: str, track: Track) -> bool:
+        """把歌单里的某一条换成另一条（导入占位曲目「重新匹配」成功时用）。
+
+        保留原来的位置，但清掉 added_at 让它重新参与「按添加时间」排序 ——
+        否则换完还停在原来的位置，用户会以为没生效。
+        """
+        if track is None:
+            return False
+        with self._lock:
+            pl = self.get_playlist(playlist_id)
+            if pl is None:
+                return False
+            for index, existing in enumerate(pl.songs):
+                if existing.uid == uid:
+                    track.added_at = int(time.time() * 1000)
+                    pl.songs[index] = track
+                    pl.updated_at = time.time()
+                    if playlist_id == FAVORITES_ID:
+                        self._favorites = list(pl.songs)
+                    self._touch("playlists")
+                    return True
+            return False
+
     def remove_from_playlist(self, playlist_id: str, uid: str) -> bool:
         with self._lock:
             pl = self.get_playlist(playlist_id)

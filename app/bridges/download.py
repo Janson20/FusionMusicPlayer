@@ -33,8 +33,8 @@ POLL_INTERVAL_MS = 300
 _ROLE_KEYS: List[str] = [
     "id", "uid", "name", "singer", "album", "source", "sourceText", "cover",
     "quality", "qualityLabel", "qualityActual", "qualityActualLabel", "degraded",
-    "state", "stateText", "active", "finished", "progress", "sizeText", "speedText",
-    "error", "warning", "path", "fileName", "directory",
+    "state", "stateText", "active", "finished", "paused", "pausable", "canResume",
+    "progress", "sizeText", "speedText", "error", "warning", "path", "fileName", "directory",
 ]
 
 class _Emitter(QObject):
@@ -123,10 +123,17 @@ class DownloadController(QObject):
     # ── 启动清理 ────────────────────────────────────────────
 
     def _clear_stale_parts(self) -> None:
+        """启动时：清掉过期半成品，并把能续传的恢复成「已暂停」任务。"""
+        directory = downloader.default_directory(self._config)
         try:
-            downloader.cleanup_stale_parts(downloader.default_directory(self._config))
+            downloader.cleanup_stale_parts(directory)
         except Exception as e:  # pragma: no cover - 清理失败不该挡住启动
             logger.debug("清理未完成下载失败: %s", e)
+        try:
+            if self._manager.restore_paused(directory):
+                self.refresh()
+        except Exception as e:  # pragma: no cover - 恢复失败同样不该挡住启动
+            logger.debug("恢复暂停任务失败: %s", e)
 
     # ── 工作线程 → 主线程 ───────────────────────────────────
 
@@ -189,7 +196,8 @@ class DownloadController(QObject):
     @Property(int, notify=changed)
     def finishedCount(self) -> int:  # noqa: N802
         counts = self._manager.counts()
-        return counts["total"] - counts["active"]
+        # 暂停中的任务既没在跑也没结束，「清空已完成」不该把它们一起清掉
+        return max(0, counts["total"] - counts["active"] - counts.get(downloader.STATE_PAUSED, 0))
 
     @Property(bool, constant=True)
     def tagsAvailable(self) -> bool:  # noqa: N802
@@ -379,6 +387,31 @@ class DownloadController(QObject):
     def cancelAll(self) -> int:  # noqa: N802
         count = self._manager.cancel_all()
         self.refresh()
+        return count
+
+    @Slot(int, result=bool)
+    def pause(self, item_id: int) -> bool:  # noqa: N802
+        """暂停下载（保留半成品与续传信息，恢复时接着下）。"""
+        ok = self._manager.pause(item_id)
+        if ok:
+            self.refresh()
+        return ok
+
+    @Slot(int, result=bool)
+    def resume(self, item_id: int) -> bool:  # noqa: N802
+        ok = self._manager.resume(item_id)
+        if ok:
+            self._start_polling()
+            self.refresh()
+            self.message.emit("已继续下载")
+        return ok
+
+    @Slot(result=int)
+    def pauseAll(self) -> int:  # noqa: N802
+        count = self._manager.pause_all()
+        if count:
+            self.refresh()
+            self.message.emit(f"已暂停 {count} 个下载任务")
         return count
 
     @Slot(int, result=bool)

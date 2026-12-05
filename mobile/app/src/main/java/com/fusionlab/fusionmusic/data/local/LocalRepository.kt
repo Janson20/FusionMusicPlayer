@@ -178,8 +178,59 @@ class LocalRepository(
 
     private fun readTrack(document: DocumentFile, uri: Uri, previous: Track?): Track? {
         val name = document.name ?: return null
+        return buildTrack(uri, name, previous)
+    }
+
+    /**
+     * 读取单个本地文件（歌单导入时按路径恢复本地曲目）。
+     *
+     * 路径可以是绝对路径，也可以是 SAF 的 content:// URI —— 歌单里记的是导出时
+     * 那份 Uri，权限还在就能读。读不到 / 不是本地文件时返回 null，由调用方决定
+     * 是联网搜索还是建占位曲目。
+     */
+    suspend fun readFileTrack(path: String): Track? = withContext(Dispatchers.IO) {
+        val raw = path.trim()
+        if (raw.isEmpty()) return@withContext null
+        val uri = try {
+            Uri.parse(raw)
+        } catch (_: Exception) {
+            return@withContext null
+        }
+        val fallback: String
+        when (uri.scheme?.lowercase()) {
+            null, "" -> {
+                val file = File(raw)
+                if (!file.isFile) return@withContext null
+                fallback = file.name
+            }
+            "file" -> {
+                val file = File(uri.path ?: return@withContext null)
+                if (!file.isFile) return@withContext null
+                fallback = file.name
+            }
+            "content" -> {
+                // SAF Uri：先确认还能打开（权限可能已经失效），再读标签
+                val opened = try {
+                    context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
+                } catch (_: Exception) {
+                    false
+                }
+                if (!opened) return@withContext null
+                fallback = DocumentFile.fromSingleUri(context, uri)?.name ?: return@withContext null
+            }
+            else -> return@withContext null
+        }
+        try {
+            buildTrack(uri, fallback, previous = null)
+        } catch (error: Exception) {
+            log.w("Local", "read local file failed: " + raw + " / " + error.message)
+            null
+        }
+    }
+
+    private fun buildTrack(uri: Uri, fallbackName: String, previous: Track?): Track {
         val retriever = MediaMetadataRetriever()
-        var title = name.substringBeforeLast('.')
+        var title = fallbackName.substringBeforeLast('.')
         var artist = ""
         var album = ""
         var duration = 0

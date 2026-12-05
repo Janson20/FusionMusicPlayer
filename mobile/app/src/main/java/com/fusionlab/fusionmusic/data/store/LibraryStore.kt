@@ -133,11 +133,75 @@ class LibraryStore(context: Context) {
         if (index < 0) return false
         val current = playlists[index]
         if (current.songs.any { it.sameSong(track) }) return false
-        val updated = current.copy(songs = current.songs + track, updatedAt = now())
+        // 与桌面端一致：入库时打上添加时间，否则「按添加时间」排序在跨端导入后全是 0
+        val stamped = track.copy(addedAt = System.currentTimeMillis())
+        val updated = current.copy(songs = current.songs + stamped, updatedAt = now())
         playlists[index] = updated
-        if (id == FAVORITES_ID && favorites.none { it.sameSong(track) }) {
-            favorites.add(track)
+        if (id == FAVORITES_ID && favorites.none { it.sameSong(stamped) }) {
+            favorites.add(stamped)
             JsonFiles.writeAtomic(favoritesFile, favorites.toList())
+        }
+        saveAllLocked()
+        notifyListeners("playlists")
+        true
+    }
+
+    /**
+     * 一次加一批歌曲（歌单导入用）：只写一次盘、只通知一次。
+     *
+     * 逐条调用 addToPlaylist 的话，每加一首都会重载一次列表 —— 几百首的导入会
+     * 变成 O(n²)，界面一直卡在「正在导入」上。去重口径与 addToPlaylist 相同，
+     * 「我喜欢的音乐」照样双写 favorites.json。
+     */
+    fun addManyToPlaylist(id: String, tracks: List<Track>): Int = synchronized(lock) {
+        val index = playlists.indexOfFirst { it.id == id }
+        if (index < 0) return 0
+        val current = playlists[index]
+        val songs = current.songs.toMutableList()
+        var added = 0
+        for (track in tracks) {
+            if (songs.any { it.sameSong(track) }) continue
+            // 导入的曲目可能来自别的设备（addedAt 为 0 或旧值），统一打上本次入库时间
+            songs.add(track.copy(addedAt = System.currentTimeMillis()))
+            added++
+        }
+        if (added == 0) return 0
+        playlists[index] = current.copy(songs = songs, updatedAt = now())
+        if (id == FAVORITES_ID) {
+            var favoritesChanged = false
+            for (track in songs) {
+                if (favorites.any { it.sameSong(track) }) continue
+                favorites.add(track)
+                favoritesChanged = true
+            }
+            if (favoritesChanged) JsonFiles.writeAtomic(favoritesFile, favorites.toList())
+        }
+        saveAllLocked()
+        notifyListeners("playlists")
+        added
+    }
+
+    /**
+     * 把歌单里的某一条换成另一条（占位曲目「重新匹配」成功时用），保留原位置。
+     *
+     * 换的是同一个位置，用户不会因为重新匹配成功而看到整份歌单顺序变化；
+     * 收藏列表同步替换，免得「我喜欢的音乐」里还留着旧的占位曲目。
+     */
+    fun replaceTrack(id: String, uid: String, track: Track): Boolean = synchronized(lock) {
+        val index = playlists.indexOfFirst { it.id == id }
+        if (index < 0) return false
+        val current = playlists[index]
+        val position = current.songs.indexOfFirst { it.uid == uid }
+        if (position < 0) return false
+        val songs = current.songs.toMutableList()
+        songs[position] = track
+        playlists[index] = current.copy(songs = songs, updatedAt = now())
+        if (id == FAVORITES_ID) {
+            val favoriteIndex = favorites.indexOfFirst { it.uid == uid }
+            if (favoriteIndex >= 0) {
+                favorites[favoriteIndex] = track
+                JsonFiles.writeAtomic(favoritesFile, favorites.toList())
+            }
         }
         saveAllLocked()
         notifyListeners("playlists")
@@ -249,6 +313,20 @@ class LibraryStore(context: Context) {
         SORT_NAME_ASC -> tracks.sortedWith { a, b -> collator.compare(a.name, b.name) }
         SORT_NAME_DESC -> tracks.sortedWith { a, b -> collator.compare(b.name, a.name) }
         else -> tracks.sortedByDescending { it.addedAt }
+    }
+
+    /**
+     * 重新读盘并通知监听（数据包导入 / 歌词覆盖替换之后调用）。
+     *
+     * 内存态是导入前读出来的，不重读的话界面还显示旧歌单；四个分类都通知一次，
+     * 让所有列表各自去取新数据。
+     */
+    fun reload() = synchronized(lock) {
+        load()
+        notifyListeners("playlists")
+        notifyListeners("favorites")
+        notifyListeners("history")
+        notifyListeners("local")
     }
 
     private fun load() = synchronized(lock) {

@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import com.fusionlab.fusionmusic.ui.components.FusionSelectionBar
 import com.fusionlab.fusionmusic.core.image.PreloadTrackCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
 import com.fusionlab.fusionmusic.ui.download.BatchDownloadButton
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun LibraryTrackList(
@@ -39,9 +41,13 @@ internal fun LibraryTrackList(
     tracks: List<Track>,
     emptyTitle: String,
     emptyMessage: String,
-    emptyIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Outlined.FavoriteBorder
+    emptyIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Outlined.FavoriteBorder,
+    /** 曲目所属歌单：只有知道写回哪里，才能对「未匹配」占位曲目重新匹配。 */
+    playlistId: String? = null
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var rematchingUid by remember { mutableStateOf("") }
     var selectedUids by remember { mutableStateOf<Set<String>>(emptySet()) }
     var playlistDialog by remember { mutableStateOf(false) }
     val selectionMode = selectedUids.isNotEmpty()
@@ -105,7 +111,43 @@ internal fun LibraryTrackList(
                         onPlayNext = { container.playbackRepository.insertNext(track) },
                         onAddToQueue = { container.playbackRepository.appendToQueue(track) },
                         onFavorite = { container.library.toggleFavorite(track) },
-                        onDownload = { container.downloadRepository.requestDownload(track) }
+                        onDownload = { container.downloadRepository.requestDownload(track) },
+                        onRematch = if (playlistId != null && track.missing) {
+                            {
+                                // 同一时间只跑一个重匹配：导入失败的歌往往连着好几首，
+                                // 用户连点时不该并发发起多次搜索
+                                if (rematchingUid.isBlank()) {
+                                    rematchingUid = track.uid
+                                    Toast.makeText(context, "正在重新匹配「" + track.name + "」…", Toast.LENGTH_SHORT).show()
+                                    scope.launch {
+                                        try {
+                                            val found = container.playlistImport.rematch(track)
+                                            when {
+                                                found == null -> Toast.makeText(
+                                                    context,
+                                                    "仍然没有找到可播放的版本",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                                container.library.replaceTrack(playlistId, track.uid, found) -> Toast.makeText(
+                                                    context,
+                                                    "已匹配到「" + found.name + "」（" + found.sourceText + "）",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                                else -> Toast.makeText(
+                                                    context,
+                                                    "替换失败，歌单可能已经变化",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        } finally {
+                                            rematchingUid = ""
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        }
                     )
                 }
             }

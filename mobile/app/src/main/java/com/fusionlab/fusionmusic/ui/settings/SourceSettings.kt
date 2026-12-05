@@ -30,5 +30,6 @@ fun SourceSettings(container: AppContainer, revision: Long) {
         SettingsInfo("至少保留一个音源；关闭全部会导致搜索不可用。")
         SettingsSubheader("优先级")
         SourcePrioritySettings(container, revision)
+        SourceHealthSettings(container, revision)
     }
 }

@@ -265,13 +265,17 @@ private fun PageContent(
                 onOpenLyrics = onOpenCover
             )
             PAGE_LYRICS -> PlayerBackdrop(onDismiss = onOpenCover) {
-                LyricsPane(
-                    lyrics = snapshot.lyrics,
-                    positionMs = snapshot.positionMs,
-                    baseFontSize = lyricFontSize,
-                    alignment = lyricAlignment,
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)
-                )
+                Column(modifier = Modifier.fillMaxSize()) {
+                    LyricToolsBar(snapshot = snapshot)
+                    LyricsPane(
+                        lyrics = snapshot.lyrics,
+                        positionMs = snapshot.positionMs,
+                        baseFontSize = lyricFontSize,
+                        alignment = lyricAlignment,
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 8.dp)
+                    )
+                }
             }
             else -> PlayerBackdrop(onDismiss = onOpenCover) {
                 WikiPane(

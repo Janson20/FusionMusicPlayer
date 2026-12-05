@@ -32,6 +32,8 @@ Rectangle {
     required property string qualityShort
     // 会员 / 付费曲目：由音源层判定（见 README「VIP 标记」）
     required property bool vip
+    //: 歌单导入时没匹配到可播放版本（占位曲目，右键可以重新匹配）
+    required property bool missing
     // 推荐理由（漫游流才有，别的列表是空串）
     required property string reason
     // 供右键菜单构造完整曲目数据使用
@@ -192,6 +194,25 @@ Rectangle {
                 VipBadge {
                     visible: control.vip
                     Layout.alignment: Qt.AlignVCenter
+                }
+
+                // 未匹配（歌单导入时没找到可播放版本）
+                Rectangle {
+                    objectName: "trackMissingBadge"
+                    visible: control.missing
+                    Layout.preferredWidth: missingText.implicitWidth + 12
+                    Layout.preferredHeight: 16
+                    radius: 8
+                    color: Theme.chipBg
+                    border.width: 1
+                    border.color: Theme.border
+                    FluText {
+                        id: missingText
+                        anchors.centerIn: parent
+                        text: "未匹配"
+                        font.pixelSize: 9
+                        color: Theme.warning
+                    }
                 }
 
                 // 原唱徽标

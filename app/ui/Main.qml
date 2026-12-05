@@ -135,6 +135,12 @@ FluWindow {
         function onLoginRequested() { root.openLogin() }
         function onLoginTransferRequested() { root.openLoginForTransfer() }
         function onSettingsRequested() { root.openSettings() }
+        function onShowRequested() {
+            // 全局热键「显示主窗口」：从托盘 / 最小化状态回来，并拿到焦点
+            root.show()
+            root.raise()
+            root.requestActivate()
+        }
     }
 
     // ── 主内容区 ────────────────────────────────────────

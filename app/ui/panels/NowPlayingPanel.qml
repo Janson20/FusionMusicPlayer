@@ -360,12 +360,105 @@ Item {
                 Item { Layout.fillWidth: true }
             }
 
+            // ── 歌词工具条：来源 / 换一份 / 时间轴校准 ─────────────
+            // 单独一行（不塞进标签栏）：右侧卡片最窄只有 260 px，标签 + 五颗
+            // 胶囊挤在一行会溢出成一条被截断的横条。
+            RowLayout {
+                id: lyricToolbar
+                objectName: "lyricToolbar"
+                anchors {
+                    top: tabBar.bottom
+                    left: parent.left
+                    right: parent.right
+                    topMargin: 6
+                    leftMargin: 16
+                    rightMargin: 14
+                }
+                spacing: 4
+                visible: control.tab === 0
+
+                FluText {
+                    text: player.lyricSourceLabel
+                    font.pixelSize: 10
+                    color: Theme.textTertiary
+                    elide: Text.ElideRight
+                    Layout.maximumWidth: 96
+                    visible: text !== ""
+                }
+
+                Item { Layout.fillWidth: true }
+
+                ChipButton {
+                    objectName: "lyricSearchChip"
+                    text: player.lyricSearching ? "搜索中…" : "换歌词"
+                    enabled: !player.lyricSearching
+                    onClicked: {
+                        player.searchLyricCandidates()
+                        lyricCandidatesMenu.popup()
+                    }
+                }
+
+                ChipButton {
+                    objectName: "lyricOffsetMinus"
+                    text: "-0.1s"
+                    enabled: player.hasLyrics
+                    onClicked: player.nudgeLyricOffset(-100)
+                }
+
+                FluText {
+                    text: (player.lyricOffset > 0 ? "+" : "") + (player.lyricOffset / 1000).toFixed(1) + "s"
+                    font.pixelSize: 10
+                    color: player.lyricOffset === 0 ? Theme.textTertiary : Theme.accent
+                    visible: player.lyricOffset !== 0
+                }
+
+                ChipButton {
+                    objectName: "lyricOffsetPlus"
+                    text: "+0.1s"
+                    enabled: player.hasLyrics
+                    onClicked: player.nudgeLyricOffset(100)
+                }
+
+                ChipButton {
+                    objectName: "lyricOverrideReset"
+                    text: "恢复"
+                    active: player.lyricOverridden
+                    visible: player.lyricOverridden
+                    onClicked: player.clearLyricOverride()
+                }
+
+                FluMenu {
+                    id: lyricCandidatesMenu
+                    objectName: "lyricCandidatesMenu"
+                    width: 260
+
+                    FluMenuItem {
+                        text: player.lyricSearching ? "正在搜索其它音源…" : "没有找到其它音源的歌词"
+                        enabled: false
+                        visible: player.lyricSearching || player.lyricCandidates.length === 0
+                    }
+
+                    Repeater {
+                        model: player.lyricCandidates
+                        delegate: FluMenuItem {
+                            required property var modelData
+                            required property int index
+                            text: (modelData.sourceName || modelData.source) + " · "
+                                  + ((modelData.preview && modelData.preview.length > 0)
+                                     ? modelData.preview[0] : modelData.name)
+                            onClicked: player.useLyricCandidate(index)
+                        }
+                    }
+                }
+            }
+
             // ── 歌词 ────────────────────────────────────────
             ListView {
                 id: lyricView
                 objectName: "lyricView"
                 anchors.fill: parent
-                anchors.topMargin: 62
+                // 给标签栏（14+28）和下面的歌词工具条（6+24）留出位置
+                anchors.topMargin: 88
                 anchors.bottomMargin: 74
                 // 左右留白取一样宽，居中排版才不会整体偏右
                 anchors.leftMargin: 20

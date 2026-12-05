@@ -257,6 +257,12 @@ fun SettingsScreen(
                     }
                 }
 
+                item(key = "transfer") {
+                    SettingsCard("数据包（备份 / 迁移）") {
+                        StorageDataBundleSettings(container)
+                    }
+                }
+
                 item(key = "advanced") {
                     SettingsCard("高级") {
                         SettingsActionRow {

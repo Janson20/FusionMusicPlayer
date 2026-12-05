@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Optional, Tuple
@@ -129,11 +130,20 @@ def resolve(
     info = track.to_music_info()
     url = ""
     actual = ""
+    started = time.perf_counter()
     for candidate in sources.quality_order(info, quality, track.source):
         url = sources.get_music_url_exact(info, candidate, track.source) or ""
         if url:
             actual = candidate
             break
+    # 健康度按「这个源能不能把这首歌放出来」记一次。按档位逐次记的话，
+    # 一个没有无损档位的源每次取 320K 都会先记几次失败，最后被误判成坏源。
+    try:
+        sources.health().record_url(
+            track.source, bool(url), int((time.perf_counter() - started) * 1000)
+        )
+    except Exception:
+        pass
     if url:
         target = _maybe_localize(track, url, cache_media=cache_media, quality=actual)
         if target:

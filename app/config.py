@@ -57,6 +57,10 @@ DEFAULTS: Dict[str, Any] = {
         "seek_step_ms": 5000,
         # 启动时把上次退出时的播放队列与在播曲目摆回来（不自动播放）
         "restore_session": True,
+        # 倍速（0.5 - 2.0）。换曲保留，重启也保留；1.0 表示正常速度
+        "rate": 1.0,
+        # 睡眠定时到点时的淡出时长。0 = 直接暂停，不给「先吓一下」的机会
+        "sleep_fade_ms": 5000,
     },
     # ── 音量均衡 ────────────────────────────────────────────
     # 响度是**实测**出来的（EBU R128 / BS.1770 门限积分响度），存的是测量值，
@@ -94,6 +98,8 @@ DEFAULTS: Dict[str, Any] = {
         "fallback": True,           # 播放失败时跨音源兜底
         "prefer_original": True,    # 优先原唱
         "concurrency": 6,
+        # 按成功率自动把「近期不可用」的音源排到兜底顺序最后（见 core/source_health.py）
+        "auto_demote": True,
     },
     # ── 网易云账号 ──────────────────────────────────────────
     "account": {
@@ -139,6 +145,9 @@ DEFAULTS: Dict[str, Any] = {
         "alignment": "center",      # left | center | right
         "desktop_lyric": False,
         "desktop_lyric_locked": False,
+        # 本曲那个音源没有歌词时，按「歌名 + 歌手 + 时长」去别的音源兜底找一份。
+        # 自动挑的未必对，所以这只是「别让歌词空着」，用户随时可以手动换。
+        "fallback": True,
     },
     # ── 本地音乐 ────────────────────────────────────────────
     "local": {
@@ -160,6 +169,19 @@ DEFAULTS: Dict[str, Any] = {
         "tray_icon": True,
         # 关闭主窗口时：ask 每次询问 | tray 最小化到托盘 | quit 直接退出
         "close_action": "ask",
+    },
+    # ── 全局热键（仅桌面 / Windows 生效）────────────────────
+    # 字符串写法统一为「修饰键+键名」，如 Ctrl+Alt+Space。改完立刻重新注册，
+    # 被别的程序占用时设置页会明确报出是哪一个键注册失败。
+    "hotkeys": {
+        "enabled": True,
+        "play_pause": "Ctrl+Alt+Space",
+        "previous": "Ctrl+Alt+Left",
+        "next": "Ctrl+Alt+Right",
+        "volume_up": "Ctrl+Alt+Up",
+        "volume_down": "Ctrl+Alt+Down",
+        "toggle_favorite": "Ctrl+Alt+F",
+        "show_window": "Ctrl+Alt+M",
     },
     # ── 高级 ────────────────────────────────────────────────
     "advanced": {

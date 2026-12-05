@@ -44,6 +44,8 @@ FluMenu {
     signal downloadSelectionRequested
     //: 只把右键这一首下载到下载目录（音质与选项在对话框里定）
     signal downloadToFolderRequested(var track)
+    //: 未匹配的占位曲目：再去其它音源搜一次
+    signal rematchRequested(var track)
 
     width: 208
 
@@ -128,6 +130,13 @@ FluMenu {
                 onClicked: control.downloadToFolderRequested(control.trackData)
             }
         }
+    }
+
+    FluMenuItem {
+        objectName: "trackMenuRematch"
+        text: "重新匹配这首歌"
+        visible: !!(control.trackData && control.trackData.missing)
+        onClicked: control.rematchRequested(control.trackData)
     }
 
     FluMenuItem {

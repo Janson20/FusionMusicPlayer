@@ -52,6 +52,16 @@ Item {
             }
 
             FluButton {
+                objectName: "downloadsPauseAllButton"
+                text: "全部暂停"
+                disabled: download.activeCount === 0
+                onClicked: {
+                    var count = download.pauseAll()
+                    if (count === 0)
+                        app.warn("没有可以暂停的任务")
+                }
+            }
+            FluButton {
                 objectName: "downloadsCancelAllButton"
                 text: "全部取消"
                 disabled: download.activeCount === 0
@@ -111,6 +121,8 @@ Item {
                     required property string stateText
                     required property bool active
                     required property bool finished
+                    required property bool paused
+                    required property bool pausable
                     required property real progress
                     required property string sizeText
                     required property string speedText
@@ -227,6 +239,30 @@ Item {
                         }
 
                         FluIconButton {
+                            objectName: "downloadTaskPauseButton"
+                            Layout.preferredWidth: 28
+                            Layout.preferredHeight: 28
+                            Layout.alignment: Qt.AlignVCenter
+                            iconSize: 13
+                            iconSource: FluentIcons.Pause
+                            iconColor: Theme.textSecondary
+                            text: "暂停（保留已下载的部分）"
+                            visible: row.pausable
+                            onClicked: download.pause(row.id)
+                        }
+                        FluIconButton {
+                            objectName: "downloadTaskResumeButton"
+                            Layout.preferredWidth: 28
+                            Layout.preferredHeight: 28
+                            Layout.alignment: Qt.AlignVCenter
+                            iconSize: 13
+                            iconSource: FluentIcons.Play
+                            iconColor: Theme.accent
+                            text: "继续下载"
+                            visible: row.paused
+                            onClicked: download.resume(row.id)
+                        }
+                        FluIconButton {
                             objectName: "downloadTaskCancelButton"
                             Layout.preferredWidth: 28
                             Layout.preferredHeight: 28
@@ -324,6 +360,8 @@ Item {
         }
         if (task.state === "downloading")
             return task.qualityLabel + " · 正在下载"
+        if (task.state === "paused")
+            return task.qualityLabel + " · 已暂停，可继续下载"
         return task.qualityLabel
     }
 
@@ -342,6 +380,8 @@ Item {
             return Theme.success
         if (task.state === "skipped" || task.state === "canceled")
             return Theme.textSecondary
+        if (task.state === "paused")
+            return Theme.warning
         return Theme.accent
     }
 
@@ -360,6 +400,8 @@ Item {
             parts.push("跳过 " + counts.skipped)
         if (counts.canceled > 0)
             parts.push("取消 " + counts.canceled)
+        if (counts.paused > 0)
+            parts.push("暂停 " + counts.paused)
         return parts.join(" · ")
     }
 

@@ -345,6 +345,11 @@ Item {
         onViewAlbum: function (albumId, albumName) {
             control.albumRequested(albumId, albumName)
         }
+        onRematchRequested: function (track) {
+            // 占位曲目只存在于自建歌单里：拿当前选中的歌单去换掉那一条
+            if (track && library.selectedId !== "")
+                library.rematchTrack(library.selectedId, String(track.uid || ""))
+        }
         onCopyInfo: {
             var t = trackMenu.trackData
             if (t)

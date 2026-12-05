@@ -137,6 +137,18 @@ class ConfigRepository(
         saveToDisk()
     }
 
+    /**
+     * 重新读盘（数据包整体替换 config.json 之后调用）。
+     *
+     * 内存里的配置是启动时读出来的，不重读的话界面还显示旧设置；
+     * 递增 revision 让所有用 revisions 做 key 的界面跟着重组。
+     */
+    fun reload() {
+        saveJob?.cancel()
+        load()
+        revisionState.value = revisionState.value + 1
+    }
+
     private fun touch() {
         val next = revisionState.value + 1
         revisionState.value = next

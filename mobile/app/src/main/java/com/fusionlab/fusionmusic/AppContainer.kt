@@ -3,10 +3,15 @@ package com.fusionlab.fusionmusic
 import android.content.Context
 import com.fusionlab.fusionmusic.core.util.AppLog
 import com.fusionlab.fusionmusic.data.config.ConfigRepository
+import com.fusionlab.fusionmusic.data.lyrics.LyricOverrides
 import com.fusionlab.fusionmusic.data.source.CatalogCache
+import com.fusionlab.fusionmusic.data.source.SourceHealth
 import com.fusionlab.fusionmusic.data.source.SourceRegistry
 import com.fusionlab.fusionmusic.data.store.LibraryStore
 import com.fusionlab.fusionmusic.data.store.SessionStore
+import com.fusionlab.fusionmusic.data.transfer.DataBundle
+import com.fusionlab.fusionmusic.data.transfer.DataTransfer
+import com.fusionlab.fusionmusic.data.transfer.PlaylistImportService
 import com.fusionlab.fusionmusic.playback.LoudnessService
 import com.fusionlab.fusionmusic.playback.LyricsLoader
 import com.fusionlab.fusionmusic.playback.MediaCache
@@ -24,13 +29,23 @@ class AppContainer(context: Context) {
     val config: ConfigRepository = ConfigRepository(appContext, appScope)
     val library: LibraryStore = LibraryStore(appContext)
     val sessionStore: SessionStore = SessionStore(appContext)
+    /** 歌词手动换源与时间轴校准（播放链路与设置页共用这一份内存态）。 */
+    val lyricOverrides: LyricOverrides = LyricOverrides(appContext)
+    /** 音源健康度：搜索 / 取地址时记账，跨源兜底按它排序。 */
+    val sourceHealth: SourceHealth = SourceHealth(appContext, log)
     val playbackRepository: PlaybackRepository = PlaybackRepository(
         config = config,
         library = library,
         sessionStore = sessionStore,
         scope = appScope
     )
-    val sourceRegistry: SourceRegistry by lazy { SourceRegistry(config, log) }
+    val sourceRegistry: SourceRegistry by lazy { SourceRegistry(config, log, sourceHealth) }
+    /** 数据包（备份 / 迁移）：打包、校验、导入。 */
+    val dataTransfer: DataTransfer = DataBundle(appContext, library, config, lyricOverrides, sourceHealth)
+    /** 歌单文件导入匹配（联网搜索 + TrackMatcher）。 */
+    val playlistImport: PlaylistImportService by lazy {
+        PlaylistImportService(config, library, sourceRegistry, sourceHealth, localRepository, log)
+    }
     val catalogCache: CatalogCache = CatalogCache()
     val neteaseCatalog: com.fusionlab.fusionmusic.data.source.NeteaseCatalog by lazy {
         com.fusionlab.fusionmusic.data.source.NeteaseCatalog {
@@ -64,7 +79,9 @@ class AppContainer(context: Context) {
     val trackResolver: TrackResolver by lazy {
         TrackResolver(appContext, config, sourceRegistry, mediaCache, log)
     }
-    val lyricsLoader: LyricsLoader by lazy { LyricsLoader(appContext, config, sourceRegistry, log) }
+    val lyricsLoader: LyricsLoader by lazy {
+        LyricsLoader(appContext, config, sourceRegistry, log, lyricOverrides)
+    }
     val loudnessService: LoudnessService by lazy {
         LoudnessService(appContext, config, sourceRegistry, log, appScope)
     }

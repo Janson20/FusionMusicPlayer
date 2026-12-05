@@ -350,6 +350,22 @@ class Lyrics:
             made += 1
         return made
 
+    def apply_user_offset(self, offset_ms: int) -> None:
+        """整体平移用户校准的偏移（毫秒，正数 = 歌词晚出来）。
+
+        必须最后调用：翻译与逐字都是**按行时间配对**贴上去的，先平移再配对会
+        配不上（两份数据的原始时间本来就有几百毫秒的差）。平移之后行与字一起动，
+        界面的高亮与逐字填充才会跟着走。
+        """
+        offset = int(offset_ms or 0)
+        if not offset or not self.lines:
+            return
+        for line in self.lines:
+            line.time = max(0, line.time + offset)
+            for word in line.words:
+                word.start = max(0, word.start + offset)
+        self._resort()
+
     def _resort(self) -> None:
         """行时间被逐字对齐改过之后重建索引（缓存一并作废）。"""
         self.lines.sort(key=lambda l: l.time)

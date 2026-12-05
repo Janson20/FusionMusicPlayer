@@ -28,7 +28,8 @@ data class FallbackResult(
 
 class SourceRegistry(
     private val config: ConfigRepository,
-    private val log: AppLog
+    private val log: AppLog,
+    private val health: SourceHealth
 ) {
     private val instances = ConcurrentHashMap<String, BaseMusicSource>()
 
@@ -80,11 +81,19 @@ class SourceRegistry(
         if (ids.isEmpty()) return@coroutineScope emptyList()
         val results = ids.map { id ->
             async(Dispatchers.IO) {
-                val source = getSource(id) ?: return@async null
+                val source = getSource(id) ?: run {
+                    health.recordSearch(id, false, 0)
+                    return@async null
+                }
+                val started = System.currentTimeMillis()
                 try {
                     val items = source.search(query, page, minOf(limit, source.searchLimit))
+                    // 空结果也算成功：接口通了只是没搜到（「不存在的歌」不该把音源判成坏源），
+                    // 真正的失败是抛异常。
+                    health.recordSearch(id, true, (System.currentTimeMillis() - started).toInt())
                     if (items.isEmpty()) null else SearchGroup(id, items, source.lastSearchTotal)
                 } catch (error: Exception) {
+                    health.recordSearch(id, false, (System.currentTimeMillis() - started).toInt())
                     log.w("SourceRegistry", "search failed " + id + ": " + error.message)
                     null
                 }
@@ -93,6 +102,32 @@ class SourceRegistry(
         val priority = priorityIds()
         results.filterNotNull().sortedBy { group -> priority.indexOf(group.source) }
     }
+
+    /**
+     * 单音源搜索：异常一律吞掉返回空列表，同时记一笔健康度。
+     *
+     * 歌单导入与歌词兜底都走这里，而不是绕过注册表直接调 source.search ——
+     * 记账点只能有一处，否则设置页看到的成功率跟实际兜底顺序会对不上。
+     */
+    suspend fun searchOne(sourceId: String, keyword: String, page: Int = 1, limit: Int = 30): List<MusicInfo> =
+        withContext(Dispatchers.IO) {
+            val query = keyword.trim()
+            if (query.isEmpty()) return@withContext emptyList()
+            val source = getSource(sourceId) ?: run {
+                health.recordSearch(sourceId, false, 0)
+                return@withContext emptyList()
+            }
+            val started = System.currentTimeMillis()
+            try {
+                val items = source.search(query, page, minOf(limit, source.searchLimit))
+                health.recordSearch(sourceId, true, (System.currentTimeMillis() - started).toInt())
+                items
+            } catch (error: Exception) {
+                health.recordSearch(sourceId, false, (System.currentTimeMillis() - started).toInt())
+                log.w("SourceRegistry", "search failed " + sourceId + ": " + error.message)
+                emptyList()
+            }
+        }
 
     fun qualityOrder(info: MusicInfo, quality: String = "320k", sourceId: String? = null): List<String> {
         val source = getSource(sourceId ?: info.source)
@@ -107,6 +142,13 @@ class SourceRegistry(
         return listOf(best) + SourceRegistryMeta.RESOLVE_QUALITY_ORDER.filter { it != best }
     }
 
+    /*!
+        只按指定档位取地址，不做降级。
+
+        这里**不记健康度**：一个源没有无损档位是正常现象，把「这一档取不到」当成
+        失败会让缺档位的源被误判成坏源。健康度只记「这个源能不能把这首歌放出来」，
+        见 [recordResolution]（播放链路）与 [resolveTrack]（跨源兜底）。
+    */
     fun getMusicUrlExact(info: MusicInfo, quality: String, sourceId: String? = null): String? {
         val source = getSource(sourceId ?: info.source) ?: return null
         return try {
@@ -117,12 +159,21 @@ class SourceRegistry(
         }
     }
 
+    /** 播放链路按「整首歌」记一次健康度（任意一档取到地址就算成功）。 */
+    fun recordResolution(sourceId: String, ok: Boolean, elapsedMs: Int = 0) {
+        health.recordUrl(sourceId, ok, elapsedMs)
+    }
+
     fun getMusicUrl(info: MusicInfo, quality: String = "320k", sourceId: String? = null): String? {
+        val key = sourceId ?: info.source
+        val started = System.currentTimeMillis()
+        var url: String? = null
         for (candidate in qualityOrder(info, quality, sourceId)) {
-            val url = getMusicUrlExact(info, candidate, sourceId)
-            if (!url.isNullOrBlank()) return url
+            url = getMusicUrlExact(info, candidate, sourceId)
+            if (!url.isNullOrBlank()) break
         }
-        return null
+        health.recordUrl(key, !url.isNullOrBlank(), (System.currentTimeMillis() - started).toInt())
+        return url
     }
 
     fun getLyric(info: MusicInfo, sourceId: String? = null): String? {
@@ -169,40 +220,49 @@ class SourceRegistry(
     ): FallbackResult? = coroutineScope {
         if (info.name.isBlank()) return@coroutineScope null
         val excluded = (excludedSources + info.source).toSet()
-        val ids = priorityIds().filter { !excluded.contains(it) && getSource(it) != null }
+        val candidates = priorityIds().filter { !excluded.contains(it) && getSource(it) != null }
+        // 兜底本来就慢，再从刚风控过的源开始试只是白等；只降级不剔除
+        val ids = if (config.getBoolean("sources.auto_demote", true)) health.order(candidates) else candidates
         if (ids.isEmpty()) return@coroutineScope null
         val keyword = (info.name + " " + info.singer).trim().ifEmpty { info.name }
         val order = qualityOrder(info, quality)
-        val results = ids.map { id ->
-            async(Dispatchers.IO) {
-                val source = getSource(id) ?: return@async null
-                try {
-                    val preferOriginal = config.getBoolean("sources.prefer_original", true)
-                    val candidates = source.search(keyword, page = 1, limit = limit)
-                        .filter { durationMatches(it, info.interval) }
-                        .sortedWith(
-                            compareBy(
-                                { if (preferOriginal && it.isOriginal) 0 else 1 },
-                                { kotlin.math.abs(it.interval - info.interval) }
-                            )
+        suspend fun attempt(id: String): FallbackResult? {
+            val source = getSource(id) ?: return null
+            return try {
+                val preferOriginal = config.getBoolean("sources.prefer_original", true)
+                val matches = source.search(keyword, page = 1, limit = limit)
+                    .filter { durationMatches(it, info.interval) }
+                    .sortedWith(
+                        compareBy(
+                            { if (preferOriginal && it.isOriginal) 0 else 1 },
+                            { kotlin.math.abs(it.interval - info.interval) }
                         )
-                    for (candidate in candidates) {
-                        for (candidateQuality in order) {
-                            val url = try {
-                                source.getMusicUrl(candidate, candidateQuality)
-                            } catch (_: Exception) {
-                                null
-                            }
-                            if (!url.isNullOrBlank()) {
-                                return@async FallbackResult(candidate, url, candidateQuality)
-                            }
+                    )
+                for (candidate in matches) {
+                    for (candidateQuality in order) {
+                        val url = try {
+                            source.getMusicUrl(candidate, candidateQuality)
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (!url.isNullOrBlank()) {
+                            return FallbackResult(candidate, url, candidateQuality)
                         }
                     }
-                    null
-                } catch (error: Exception) {
-                    log.w("SourceRegistry", "fallback failed " + id + ": " + error.message)
-                    null
                 }
+                null
+            } catch (error: Exception) {
+                log.w("SourceRegistry", "fallback failed " + id + ": " + error.message)
+                null
+            }
+        }
+        val results = ids.map { id ->
+            async(Dispatchers.IO) {
+                // 一次兜底尝试 = 一个健康度样本：这个源到底能不能放出这首歌
+                val started = System.currentTimeMillis()
+                val result = attempt(id)
+                health.recordUrl(id, result != null, (System.currentTimeMillis() - started).toInt())
+                result
             }
         }.awaitAll()
         results.firstOrNull { it != null }

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material3.BottomSheetDefaults
@@ -62,7 +63,9 @@ fun TrackRow(
     onAddToQueue: () -> Unit = {},
     onFavorite: () -> Unit = {},
     onDownload: () -> Unit = {},
-    onRemoveFromQueue: (() -> Unit)? = null
+    onRemoveFromQueue: (() -> Unit)? = null,
+    /** 仅对 missing=true 的占位曲目有效：重新联网匹配一次。 */
+    onRematch: (() -> Unit)? = null
 ) {
     var sheetOpen by remember { mutableStateOf(false) }
     val catalog = LocalCatalogNavigator.current
@@ -120,6 +123,8 @@ fun TrackRow(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     if (track.vip) FusionVipBadge()
+                    // 歌单导入没匹配上的占位曲目：用现有的信息胶囊配色，不引入新角标体系
+                    if (track.missing) FusionInfoPill("未匹配")
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -224,7 +229,8 @@ fun TrackRow(
             onAddToQueue = onAddToQueue,
             onFavorite = onFavorite,
             onDownload = onDownload,
-            onRemoveFromQueue = onRemoveFromQueue
+            onRemoveFromQueue = onRemoveFromQueue,
+            onRematch = onRematch
         )
     }
 }
@@ -238,7 +244,8 @@ private fun TrackActionsSheet(
     onAddToQueue: () -> Unit,
     onFavorite: () -> Unit,
     onDownload: () -> Unit,
-    onRemoveFromQueue: (() -> Unit)?
+    onRemoveFromQueue: (() -> Unit)?,
+    onRematch: (() -> Unit)?
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -302,6 +309,12 @@ private fun TrackActionsSheet(
             SheetAction(Icons.Outlined.DeleteOutline, "从播放队列移除") {
                 onDismiss()
                 onRemoveFromQueue()
+            }
+        }
+        if (onRematch != null && track.missing) {
+            SheetAction(Icons.Outlined.Refresh, "重新匹配这首歌") {
+                onDismiss()
+                onRematch()
             }
         }
         androidx.compose.foundation.layout.Spacer(modifier = Modifier.size(12.dp))

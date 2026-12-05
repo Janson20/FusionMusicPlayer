@@ -11,6 +11,66 @@ import "../components"
 Item {
     id: control
 
+    // 多选：队列页原先只有「双击播放 + 上下移 + 删一条」。整理几十首的队列时
+    // 一条条删太慢，所以给一个显式的多选模式 —— 只在模式里改变点击语义，
+    // 不和原有的双击播放、上下移抢操作。
+    property bool selectionMode: false
+    property var selectedItems: []
+
+    function hasSelection(uid) {
+        for (var i = 0; i < selectedItems.length; i++) {
+            if (selectedItems[i].uid === uid)
+                return true
+        }
+        return false
+    }
+
+    function toggleSelection(track) {
+        var next = []
+        var found = false
+        for (var i = 0; i < selectedItems.length; i++) {
+            if (selectedItems[i].uid === track.uid)
+                found = true
+            else
+                next.push(selectedItems[i])
+        }
+        if (!found && track && track.uid)
+            next.push(track)
+        selectedItems = next
+    }
+
+    function clearSelection() {
+        selectedItems = []
+        selectionMode = false
+    }
+
+    function selectAll() {
+        selectedItems = player.queueItems.slice(0, player.queueItems.length)
+    }
+
+    function selectedUidList() {
+        var out = []
+        for (var i = 0; i < selectedItems.length; i++)
+            out.push(selectedItems[i].uid)
+        return out
+    }
+
+    function removeSelected() {
+        var count = player.removeQueueUids(selectedUidList())
+        if (count > 0)
+            app.info("已从队列移除 " + count + " 首")
+        clearSelection()
+    }
+
+    function favoriteSelected() {
+        var count = library.addManyToFavorites(selectedItems)
+        if (count > 0)
+            app.info("已添加 " + count + " 首到「我喜欢的音乐」")
+        else
+            app.warn("选中的歌曲都已经收藏过了")
+        clearSelection()
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 24
@@ -22,6 +82,54 @@ Item {
             subtitle: player.queueCount + " 首 · " + player.modeLabel
             actionText: player.queueCount > 0 ? "清空队列" : ""
             onActionTriggered: clearDialog.open()
+        }
+
+        // 多选工具条
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            visible: player.queueCount > 0
+
+            FluButton {
+                objectName: "queueSelectToggle"
+                text: control.selectionMode ? "完成" : "多选"
+                onClicked: {
+                    if (control.selectionMode)
+                        control.clearSelection()
+                    else
+                        control.selectionMode = true
+                }
+            }
+
+            FluText {
+                Layout.fillWidth: true
+                text: control.selectionMode
+                      ? ("已选 " + control.selectedItems.length + " 首")
+                      : "双击播放；↑ ↓ 调整顺序"
+                font.pixelSize: 11
+                color: Theme.textTertiary
+                elide: Text.ElideRight
+            }
+
+            ChipButton {
+                text: "全选"
+                visible: control.selectionMode
+                onClicked: control.selectAll()
+            }
+            FluButton {
+                objectName: "queueFavoriteSelected"
+                text: "收藏选中"
+                visible: control.selectionMode
+                enabled: control.selectedItems.length > 0
+                onClicked: control.favoriteSelected()
+            }
+            FluButton {
+                objectName: "queueRemoveSelected"
+                text: "移除选中"
+                visible: control.selectionMode
+                enabled: control.selectedItems.length > 0
+                onClicked: control.removeSelected()
+            }
         }
 
         CardPanel {
@@ -43,12 +151,16 @@ Item {
                     required property var modelData
                     required property int index
 
+                    readonly property bool checked: control.hasSelection(modelData.uid)
+
                     width: queueList.width
                     height: 52
                     radius: Theme.radiusSmall
-                    color: player.queueIndex === index
+                    color: control.selectionMode && checked
                         ? Theme.accentSoft
-                        : (qMouse.containsMouse ? Theme.cardHover : "transparent")
+                        : (player.queueIndex === index
+                           ? Theme.accentSoft
+                           : (qMouse.containsMouse ? Theme.cardHover : "transparent"))
                     Behavior on color { ColorAnimation { duration: Theme.durationFast } }
 
                     RowLayout {
@@ -57,13 +169,38 @@ Item {
                         anchors.rightMargin: 6
                         spacing: 12
 
-                        FluText {
+                        // 多选模式下序号位换成勾选圈
+                        Item {
                             Layout.preferredWidth: 26
+                            Layout.preferredHeight: 26
                             Layout.alignment: Qt.AlignVCenter
-                            horizontalAlignment: Text.AlignRight
-                            text: (index + 1)
-                            font.pixelSize: 12
-                            color: player.queueIndex === index ? Theme.accent : Theme.textTertiary
+
+                            FluText {
+                                anchors.centerIn: parent
+                                visible: !control.selectionMode
+                                text: (index + 1)
+                                font.pixelSize: 12
+                                color: player.queueIndex === index ? Theme.accent : Theme.textTertiary
+                            }
+
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: 16
+                                height: 16
+                                radius: 8
+                                visible: control.selectionMode
+                                color: qRow.checked ? Theme.accent : "transparent"
+                                border.width: 1
+                                border.color: qRow.checked ? Theme.accent : Theme.border
+
+                                FluIcon {
+                                    anchors.centerIn: parent
+                                    visible: qRow.checked
+                                    iconSource: FluentIcons.CheckMark
+                                    iconSize: 10
+                                    iconColor: Theme.accentText
+                                }
+                            }
                         }
 
                         CoverArt {
@@ -163,7 +300,14 @@ Item {
                         anchors.rightMargin: 100
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onDoubleClicked: player.playQueueAt(index)
+                        onClicked: {
+                            if (control.selectionMode)
+                                control.toggleSelection(modelData)
+                        }
+                        onDoubleClicked: {
+                            if (!control.selectionMode)
+                                player.playQueueAt(index)
+                        }
                     }
                 }
 

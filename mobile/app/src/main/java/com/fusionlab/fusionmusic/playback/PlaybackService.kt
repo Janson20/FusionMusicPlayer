@@ -47,6 +47,11 @@ class PlaybackService : MediaSessionService() {
     private var resolveJob: Job? = null
     private var tickerJob: Job? = null
     private var fadeJob: Job? = null
+    private var sleepJob: Job? = null
+    private var sleepFadeJob: Job? = null
+    private var lyricSearchJob: Job? = null
+    //: 「播完当前曲目再停」：自然播完时不切下一首
+    private var sleepAfterTrack = false
 
     override fun onCreate() {
         super.onCreate()
@@ -176,6 +181,7 @@ class PlaybackService : MediaSessionService() {
             }
         })
 
+        player.setPlaybackSpeed(container.playbackRepository.snapshot.value.rate)
         startTicker()
         serviceScope.launch {
             container.loudnessService.revisions.collect {
@@ -214,7 +220,30 @@ class PlaybackService : MediaSessionService() {
                     container.config.getInt("playback.volume", 65).coerceIn(0, 100) / 100f
                 }
             }
+            ACTION_SET_RATE -> {
+                val rate = intent.getFloatExtra(EXTRA_RATE, 1.0f).coerceIn(0.5f, 2.0f)
+                container.playbackRepository.setRate(rate)
+                player.setPlaybackSpeed(rate)
+            }
+            ACTION_SLEEP_TIMER -> {
+                startSleepTimer(intent.getIntExtra(EXTRA_MINUTES, 30))
+            }
+            ACTION_SLEEP_AFTER_TRACK -> {
+                cancelSleepJobs()
+                sleepAfterTrack = true
+                container.playbackRepository.setSleep(PlaybackRepository.SLEEP_AFTER_TRACK, 0)
+            }
+            ACTION_CANCEL_SLEEP -> {
+                cancelSleepTimer()
+            }
+            ACTION_LYRIC_SEARCH -> searchLyrics()
+            ACTION_LYRIC_OFFSET -> nudgeLyricOffset(intent.getIntExtra(EXTRA_DELTA, 0))
+            ACTION_LYRIC_RESET_OFFSET -> resetLyricOffset()
+            ACTION_LYRIC_USE_CANDIDATE -> useLyricCandidate(intent.getIntExtra(EXTRA_INDEX, -1))
+            ACTION_LYRIC_CLEAR_OVERRIDE -> clearLyricOverride()
+            ACTION_RELOAD_LYRIC_OVERRIDES -> reloadLyricOverrides()
             ACTION_STOP -> {
+                cancelSleepTimer()
                 player.stop()
                 loudnessProvider.setGainDb(0.0)
                 container.playbackRepository.setLoudnessText("")
@@ -237,6 +266,8 @@ class PlaybackService : MediaSessionService() {
         resolveJob?.cancel()
         tickerJob?.cancel()
         fadeJob?.cancel()
+        lyricSearchJob?.cancel()
+        cancelSleepJobs()
         container.playbackRepository.saveSession()
         mediaSession.release()
         player.release()
@@ -301,6 +332,8 @@ class PlaybackService : MediaSessionService() {
                 .build()
             player.setMediaItem(item)
             player.prepare()
+            // 换源会重建媒体项，倍速在 prepare 之后重新压一遍
+            player.setPlaybackSpeed(container.playbackRepository.snapshot.value.rate)
             val fadeMs = container.config.getInt("playback.fade_in_ms", 0).coerceIn(0, 3000)
             val targetVolume = if (container.config.getBoolean("playback.muted", false)) 0f else {
                 container.config.getInt("playback.volume", 65).coerceIn(0, 100) / 100f
@@ -373,17 +406,95 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun loadLyrics(track: Track) {
+        val repository = container.playbackRepository
+        repository.setLyricSearching(false)
+        repository.setLyricCandidates(emptyList())
         serviceScope.launch {
-            val lyrics = withContext(Dispatchers.IO) {
+            val loaded = withContext(Dispatchers.IO) {
                 try {
                     container.lyricsLoader.load(track)
                 } catch (error: Exception) {
                     container.log.w("PlaybackService", "lyrics failed: " + error.message)
-                    Lyrics()
+                    LoadedLyrics(Lyrics(), "")
                 }
             }
-            container.playbackRepository.setLyrics(lyrics)
+            // 期间可能已经切歌了：过期的结果别盖掉新的
+            if (repository.snapshot.value.current?.uid != track.uid) return@launch
+            repository.setLyrics(loaded.lyrics)
+            repository.setLyricSource(loaded.sourceLabel)
+            repository.setLyricOffset(container.lyricOverrides.offset(track.uid))
+            repository.setLyricOverridden(container.lyricOverrides.has(track.uid))
         }
+    }
+
+    // ── 歌词：手动换源与时间轴校准 ──────────────────────────
+
+    private fun searchLyrics() {
+        val repository = container.playbackRepository
+        val track = repository.currentTrack() ?: return
+        if (repository.snapshot.value.lyricSearching) return
+        repository.setLyricSearching(true)
+        lyricSearchJob?.cancel()
+        lyricSearchJob = serviceScope.launch {
+            val candidates = withContext(Dispatchers.IO) {
+                try {
+                    container.lyricsLoader.searchCandidates(track)
+                } catch (error: Exception) {
+                    container.log.w("PlaybackService", "lyrics search failed: " + error.message)
+                    emptyList()
+                }
+            }
+            if (repository.snapshot.value.current?.uid != track.uid) return@launch
+            repository.setLyricCandidates(candidates)
+            repository.setLyricSearching(false)
+        }
+    }
+
+    private fun nudgeLyricOffset(delta: Int) {
+        if (delta == 0) return
+        val repository = container.playbackRepository
+        val track = repository.currentTrack() ?: return
+        container.lyricOverrides.nudgeOffset(track.uid, delta)
+        // 原始载荷还在 LyricsLoader 里缓存着，这里只会重新解析，不会重新联网
+        loadLyrics(track)
+    }
+
+    private fun resetLyricOffset() {
+        val repository = container.playbackRepository
+        val track = repository.currentTrack() ?: return
+        container.lyricOverrides.setOffset(track.uid, 0)
+        loadLyrics(track)
+    }
+
+    private fun useLyricCandidate(index: Int) {
+        val repository = container.playbackRepository
+        val track = repository.currentTrack() ?: return
+        val candidate = repository.snapshot.value.lyricCandidates.getOrNull(index) ?: return
+        container.lyricOverrides.setText(
+            uid = track.uid,
+            text = candidate.lrc,
+            source = candidate.source,
+            songmid = candidate.songmid,
+            title = candidate.name
+        )
+        container.lyricsLoader.forget(track.uid)
+        repository.setLyricCandidates(emptyList())
+        loadLyrics(track)
+    }
+
+    private fun clearLyricOverride() {
+        val repository = container.playbackRepository
+        val track = repository.currentTrack() ?: return
+        container.lyricOverrides.clear(track.uid)
+        container.lyricsLoader.forget(track.uid)
+        repository.setLyricCandidates(emptyList())
+        loadLyrics(track)
+    }
+
+    private fun reloadLyricOverrides() {
+        container.lyricOverrides.reload()
+        container.lyricsLoader.forgetAll()
+        container.playbackRepository.currentTrack()?.let { loadLyrics(it) }
     }
 
     private fun toggle() {
@@ -418,6 +529,13 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun advanceAuto() {
+        if (sleepAfterTrack) {
+            // 「播完本曲再停」：媒体已经自然结束，这里不要再切下一首
+            sleepAfterTrack = false
+            player.pause()
+            container.playbackRepository.setSleep(PlaybackRepository.SLEEP_OFF, 0)
+            return
+        }
         if (container.config.getBoolean("playback.auto_play_next", true) &&
             container.playbackRepository.applyNext(manual = false, autoAdvance = true)
         ) {
@@ -425,6 +543,73 @@ class PlaybackService : MediaSessionService() {
         } else {
             container.playbackRepository.setPlaying(false)
         }
+    }
+
+    // ── 睡眠定时 ────────────────────────────────────────────
+
+    private fun startSleepTimer(minutes: Int) {
+        cancelSleepJobs()
+        sleepAfterTrack = false
+        var remaining = (minutes.coerceIn(1, 600)) * 60
+        val repository = container.playbackRepository
+        repository.setSleep(PlaybackRepository.SLEEP_COUNTDOWN, remaining)
+        sleepJob = serviceScope.launch {
+            while (isActive && remaining > 0) {
+                delay(1000)
+                remaining -= 1
+                repository.setSleep(PlaybackRepository.SLEEP_COUNTDOWN, remaining)
+            }
+            if (isActive) beginSleepFade()
+        }
+    }
+
+    private fun beginSleepFade() {
+        val repository = container.playbackRepository
+        val fadeMs = container.config.getInt("playback.sleep_fade_ms", 5000).coerceIn(0, 20000)
+        sleepJob?.cancel()
+        if (!player.isPlaying || fadeMs <= 0) {
+            player.pause()
+            finishSleep()
+            return
+        }
+        // 淡出用独立的 job：不能借 fadeIn —— 那个会先说话，两段音量斜坡会互相覆盖
+        val startVolume = player.volume.coerceAtLeast(0f)
+        sleepFadeJob?.cancel()
+        sleepFadeJob = serviceScope.launch {
+            val steps = (fadeMs / 50).coerceAtLeast(1)
+            for (index in steps downTo 0) {
+                player.volume = startVolume * (index.toFloat() / steps)
+                delay(50)
+            }
+            player.pause()
+            player.volume = startVolume
+            repository.setPlaying(false)
+            finishSleep()
+        }
+    }
+
+    private fun finishSleep() {
+        sleepJob?.cancel()
+        sleepFadeJob?.cancel()
+        sleepAfterTrack = false
+        container.playbackRepository.setSleep(PlaybackRepository.SLEEP_OFF, 0)
+    }
+
+    private fun cancelSleepTimer() {
+        cancelSleepJobs()
+        sleepAfterTrack = false
+        // 淡出进行到一半就取消：音量要还原，否则下次播放是静音的
+        if (sleepFadeJob?.isActive == true) {
+            player.volume = container.config.getInt("playback.volume", 65).coerceIn(0, 100) / 100f
+        }
+        container.playbackRepository.setSleep(PlaybackRepository.SLEEP_OFF, 0)
+    }
+
+    private fun cancelSleepJobs() {
+        sleepJob?.cancel()
+        sleepJob = null
+        sleepFadeJob?.cancel()
+        sleepFadeJob = null
     }
 
     private fun startTicker() {
@@ -450,6 +635,19 @@ class PlaybackService : MediaSessionService() {
         const val ACTION_SET_VOLUME = "com.fusionlab.fusionmusic.SET_VOLUME"
         const val ACTION_TOGGLE_MUTE = "com.fusionlab.fusionmusic.TOGGLE_MUTE"
         const val ACTION_STOP = "com.fusionlab.fusionmusic.STOP"
+        const val ACTION_SET_RATE = "com.fusionlab.fusionmusic.SET_RATE"
+        const val ACTION_SLEEP_TIMER = "com.fusionlab.fusionmusic.SLEEP_TIMER"
+        const val ACTION_SLEEP_AFTER_TRACK = "com.fusionlab.fusionmusic.SLEEP_AFTER_TRACK"
+        const val ACTION_CANCEL_SLEEP = "com.fusionlab.fusionmusic.CANCEL_SLEEP"
+        const val ACTION_LYRIC_SEARCH = "com.fusionlab.fusionmusic.LYRIC_SEARCH"
+        const val ACTION_LYRIC_OFFSET = "com.fusionlab.fusionmusic.LYRIC_OFFSET"
+        const val ACTION_LYRIC_RESET_OFFSET = "com.fusionlab.fusionmusic.LYRIC_RESET_OFFSET"
+        const val ACTION_LYRIC_USE_CANDIDATE = "com.fusionlab.fusionmusic.LYRIC_USE_CANDIDATE"
+        const val ACTION_LYRIC_CLEAR_OVERRIDE = "com.fusionlab.fusionmusic.LYRIC_CLEAR_OVERRIDE"
+        const val ACTION_RELOAD_LYRIC_OVERRIDES = "com.fusionlab.fusionmusic.RELOAD_LYRIC_OVERRIDES"
+        const val EXTRA_RATE = "rate"
+        const val EXTRA_DELTA = "delta"
+        const val EXTRA_MINUTES = "minutes"
         const val EXTRA_INDEX = "index"
         const val EXTRA_POSITION = "position"
         const val EXTRA_VOLUME = "volume"

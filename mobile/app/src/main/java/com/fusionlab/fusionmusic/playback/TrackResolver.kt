@@ -41,6 +41,7 @@ class TrackResolver(
         val info = track.toMusicInfo()
         var url = ""
         var actualQuality = ""
+        val resolveStarted = System.currentTimeMillis()
         for (candidate in sources.qualityOrder(info, quality, track.source)) {
             val candidateUrl = sources.getMusicUrlExact(info, candidate, track.source)
             if (!candidateUrl.isNullOrBlank()) {
@@ -49,6 +50,12 @@ class TrackResolver(
                 break
             }
         }
+        // 健康度按「这个源能不能把这首歌放出来」记一次（按档位逐次记会把缺档位的源误判成坏源）
+        sources.recordResolution(
+            track.source,
+            url.isNotBlank(),
+            (System.currentTimeMillis() - resolveStarted).toInt()
+        )
 
         if (url.isNotBlank()) {
             val headers = sources.downloadHeaders(track.source)

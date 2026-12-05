@@ -29,7 +29,7 @@ from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from . import cache
 from . import session as play_session
 from .lyrics import Lyrics
-from .models import Track, format_duration, quality_short
+from .models import UNMATCHED_SOURCE, Track, format_duration, quality_short
 from .queue import PlayMode, mode_from_name, PLAY_MODE_LABELS, PLAY_MODE_NAMES
 from .trackutil import as_track
 from .resolver import Resolved, resolve
@@ -40,6 +40,11 @@ logger = logging.getLogger(__name__)
 
 FADE_STEPS = 20
 FADE_INTERVAL_MS = 50
+
+#: 睡眠定时到点的淡出步长：50 ms 一步，默认 5 秒 = 100 步（见 config playback.sleep_fade_ms）
+SLEEP_FADE_STEP_MS = 50
+#: 睡眠定时的可选时长（分钟），界面直接按这个出菜单
+SLEEP_PRESETS_MINUTES = (10, 20, 30, 45, 60, 90)
 
 #: 音量均衡增益的斜坡：分析结果可能在播放中途才到，直接跳变会有可闻的响度台阶
 GAIN_RAMP_STEPS = 10
@@ -59,6 +64,8 @@ class _Emitter(QObject):
     lyricReady = Signal(int, object)
     #: 预取分析用的解析结果（track, 播放地址, 是否本地文件）
     analysisReady = Signal(object, str, bool)
+    #: 手动搜索歌词的结果（seq, 候选列表 / 错误文本）
+    lyricCandidatesReady = Signal(int, object)
 
 class PlayerEngine(QObject):
     """播放引擎，直接暴露给 QML。"""
@@ -86,6 +93,14 @@ class PlayerEngine(QObject):
     seekableChanged = Signal()
     #: 音量均衡增益变化（曲目切换、或后台分析出结果之后）
     gainChanged = Signal()
+    #: 播放倍速变化
+    rateChanged = Signal()
+    #: 睡眠定时状态变化（模式 / 剩余秒数）
+    sleepChanged = Signal()
+    #: 手动搜索歌词的候选列表就绪
+    lyricCandidatesChanged = Signal()
+    #: 当前歌词是哪来的（手动指定 / 跨源兜底 / 本曲音源），界面上一行小字
+    lyricSourceChanged = Signal()
 
     def __init__(self, config: Config, library: Library, loudness=None, parent=None):
         super().__init__(parent)
@@ -128,11 +143,22 @@ class PlayerEngine(QObject):
         self._lyric_progress = 0.0
         self._lyric_translation = ""
         self._lyric_roma = ""
+        #: 当前曲目的原始歌词载荷（手动换源 / 拨偏移时不必重新联网，见 _apply_lyric_payload）
+        self._lyric_state: tuple = ("", "", "", "")
+        self._lyric_source = ""
+        self._lyric_candidates: list = []
+        self._lyric_searching = False
+        self._lyric_seq = 0
+        #: 歌词覆盖（手动换源文本 + 用户校准偏移）
+        from .lyric_overrides import LyricOverrides
+
+        self._overrides = LyricOverrides()
 
         self._seq = 0
         self._emitter = _Emitter(self)
         self._emitter.resolved.connect(self._on_resolved)
         self._emitter.lyricReady.connect(self._on_lyric_ready)
+        self._emitter.lyricCandidatesReady.connect(self._on_lyric_candidates)
 
         self._fade_timer = QTimer(self)
         self._fade_timer.setInterval(FADE_INTERVAL_MS)
@@ -157,6 +183,28 @@ class PlayerEngine(QObject):
         self._progress_timer = QTimer(self)
         self._progress_timer.setInterval(200)
         self._progress_timer.timeout.connect(self._poll_progress)
+
+        # ── 播放倍速 ────────────────────────────────────────
+        try:
+            self._rate = max(0.5, min(2.0, float(config.get("playback.rate", 1.0) or 1.0)))
+        except (TypeError, ValueError):
+            self._rate = 1.0
+
+        # ── 睡眠定时 ────────────────────────────────────────
+        # 单独一个系数参与音量合成：到点淡出不能借用 _fade_factor ——
+        # 用户这时可能正在拖动滑块或刚好切歌，两条淡入淡出会互相覆盖。
+        self._sleep_factor = 1.0
+        self._sleep_mode = "off"          # off | countdown | after_track
+        self._sleep_remaining = 0         # 秒
+        self._sleep_after_track = False
+        self._sleep_timer = QTimer(self)
+        self._sleep_timer.setInterval(1000)
+        self._sleep_timer.timeout.connect(self._sleep_tick)
+        self._sleep_fade_timer = QTimer(self)
+        self._sleep_fade_timer.setInterval(SLEEP_FADE_STEP_MS)
+        self._sleep_fade_timer.timeout.connect(self._sleep_fade_tick)
+        self._sleep_fade_steps = 0
+        self._sleep_fade_total = 1
 
         # 会话落盘：队列 / 曲目 / 播放模式一变就重新计时，静下来 1.5 秒才写一次
         # （「播放全部」会连着改好几次队列，每次都写盘毫无意义）。
@@ -423,6 +471,9 @@ class PlayerEngine(QObject):
     @Slot()
     def stop(self) -> None:
         self._fade_timer.stop()
+        # 睡眠淡出进行到一半就 stop 的话，系数会停在 0 附近 —— 下次播放是静音的
+        self._sleep_fade_timer.stop()
+        self._sleep_factor = 1.0
         self._player.stop()
         self._progress_timer.stop()
         self._position_ms = 0
@@ -494,6 +545,154 @@ class PlayerEngine(QObject):
         self._output.setMuted(muted)
         self._config.set("playback.muted", muted)
         self.mutedChanged.emit()
+
+    # ── 播放倍速 ────────────────────────────────────────────
+
+    @Property(float, notify=rateChanged)
+    def playbackRate(self) -> float:  # noqa: N802
+        return self._rate
+
+    @Slot(float)
+    def setPlaybackRate(self, value: float) -> None:  # noqa: N802
+        """设置倍速（0.5 - 2.0）。QMediaPlayer 会保持音高，只改速度。"""
+        try:
+            rate = float(value)
+        except (TypeError, ValueError):
+            return
+        rate = max(0.5, min(2.0, rate))
+        if abs(rate - self._rate) < 1e-3:
+            return
+        self._rate = rate
+        self._player.setPlaybackRate(rate)
+        self._config.set("playback.rate", rate)
+        self.rateChanged.emit()
+        self.statusMessage.emit(f"播放速度 {rate:g}x")
+
+    @Slot()
+    def cyclePlaybackRate(self) -> None:  # noqa: N802
+        """在 1.0 / 1.25 / 1.5 / 2.0 / 0.75 之间轮换（播放栏的快捷入口）。"""
+        order = [1.0, 1.25, 1.5, 2.0, 0.75]
+        nearest = min(range(len(order)), key=lambda i: abs(order[i] - self._rate))
+        self.setPlaybackRate(order[(nearest + 1) % len(order)])
+
+    @Slot(result="QVariantList")
+    def sleepPresets(self):  # noqa: N802
+        return [{"minutes": m, "label": f"{m} 分钟"} for m in SLEEP_PRESETS_MINUTES]
+
+    @Property(str, notify=sleepChanged)
+    def sleepMode(self) -> str:  # noqa: N802
+        return self._sleep_mode
+
+    @Property(int, notify=sleepChanged)
+    def sleepRemaining(self) -> int:  # noqa: N802
+        return self._sleep_remaining
+
+    @Property(bool, notify=sleepChanged)
+    def sleepActive(self) -> bool:  # noqa: N802
+        return self._sleep_mode != "off"
+
+    @Property(str, notify=sleepChanged)
+    def sleepLabel(self) -> str:  # noqa: N802
+        """播放栏上那颗按钮显示的文字（空串表示不显示）。"""
+        if self._sleep_mode == "after_track":
+            return "播完停"
+        if self._sleep_mode == "countdown":
+            seconds = max(0, int(self._sleep_remaining))
+            return f"{seconds // 60}:{seconds % 60:02d}"
+        return ""
+
+    @Slot(int)
+    def startSleepTimer(self, minutes: int) -> None:  # noqa: N802
+        """倒计时若干分钟后暂停播放（先淡出，见 _begin_sleep_fade）。"""
+        try:
+            total = int(minutes) * 60
+        except (TypeError, ValueError):
+            return
+        if total <= 0:
+            self.cancelSleepTimer()
+            return
+        self._sleep_after_track = False
+        self._sleep_mode = "countdown"
+        self._sleep_remaining = total
+        self._sleep_timer.start()
+        self.sleepChanged.emit()
+        self.statusMessage.emit(f"将在 {int(minutes)} 分钟后暂停播放")
+
+    @Slot()
+    def sleepAfterCurrent(self) -> None:  # noqa: N802
+        """播完当前曲目再停（不自动切下一首）。"""
+        self._sleep_timer.stop()
+        self._sleep_mode = "after_track"
+        self._sleep_remaining = 0
+        self._sleep_after_track = True
+        self.sleepChanged.emit()
+        self.statusMessage.emit("播完当前曲目后暂停")
+
+    @Slot()
+    def cancelSleepTimer(self) -> None:  # noqa: N802
+        was_active = self._sleep_mode != "off"
+        self._sleep_timer.stop()
+        self._sleep_fade_timer.stop()
+        self._sleep_mode = "off"
+        self._sleep_remaining = 0
+        self._sleep_after_track = False
+        self._sleep_factor = 1.0
+        self._apply_output_volume()
+        self.sleepChanged.emit()
+        if was_active:
+            self.statusMessage.emit("已取消睡眠定时")
+
+    def _sleep_tick(self) -> None:
+        if self._sleep_mode != "countdown":
+            self._sleep_timer.stop()
+            return
+        self._sleep_remaining = max(0, self._sleep_remaining - 1)
+        if self._sleep_remaining <= 0:
+            self._sleep_timer.stop()
+            self._begin_sleep_fade()
+        else:
+            self.sleepChanged.emit()
+
+    def _begin_sleep_fade(self) -> None:
+        """倒计时到点：淡出后暂停。
+
+        没在播（暂停中 / 还没起播）时不做淡出 —— 淡出一个本来就静音的输出，
+        用户只会看到「定时到点了但什么都没发生」。
+        """
+        if self._player.playbackState() != QMediaPlayer.PlayingState:
+            self._finish_sleep("睡眠定时：已暂停播放")
+            return
+        try:
+            fade_ms = int(self._config.get("playback.sleep_fade_ms", 5000) or 0)
+        except (TypeError, ValueError):
+            fade_ms = 5000
+        if fade_ms <= 0:
+            self._player.pause()
+            self._finish_sleep("睡眠定时：已暂停播放")
+            return
+        self._sleep_fade_total = max(1, fade_ms // SLEEP_FADE_STEP_MS)
+        self._sleep_fade_steps = self._sleep_fade_total
+        self._sleep_fade_timer.start()
+
+    def _sleep_fade_tick(self) -> None:
+        self._sleep_fade_steps -= 1
+        self._sleep_factor = max(0.0, self._sleep_fade_steps / self._sleep_fade_total)
+        self._apply_output_volume()
+        if self._sleep_fade_steps <= 0:
+            self._sleep_fade_timer.stop()
+            self._player.pause()
+            self._finish_sleep("睡眠定时：已暂停播放")
+
+    def _finish_sleep(self, message: str) -> None:
+        self._sleep_timer.stop()
+        self._sleep_fade_timer.stop()
+        self._sleep_mode = "off"
+        self._sleep_remaining = 0
+        self._sleep_after_track = False
+        self._sleep_factor = 1.0
+        self._apply_output_volume()
+        self.sleepChanged.emit()
+        self.statusMessage.emit(message)
 
     @Slot()
     def cycleMode(self) -> None:  # noqa: N802
@@ -577,6 +776,33 @@ class PlayerEngine(QObject):
                 self._queue.remove_at(i)
                 return
 
+    @Slot("QVariant", result=int)
+    def removeQueueUids(self, uids) -> int:  # noqa: N802
+        """按 uid 批量移除（队列页多选删除用）。
+
+        必须从后往前删：正着删会让后面的下标整体前移，第二个目标就删错了。
+        """
+        wanted = {str(u) for u in (uids or []) if str(u)}
+        if not wanted:
+            return 0
+        removed = 0
+        tracks = self._queue.tracks()
+        for index in range(len(tracks) - 1, -1, -1):
+            if tracks[index].uid in wanted:
+                self._queue.remove_at(index)
+                removed += 1
+        return removed
+
+    @Slot("QVariant", result=int)
+    def removeQueueItems(self, items) -> int:  # noqa: N802
+        """按曲目字典批量移除（QML 侧拿到的就是字典）。"""
+        uids = []
+        for item in items or []:
+            value = as_track(item)
+            if value is not None and value.uid:
+                uids.append(value.uid)
+        return self.removeQueueUids(uids)
+
     @Slot(int, int, result=bool)
     def moveQueueItem(self, src: int, dst: int) -> bool:  # noqa: N802
         return self._queue.move(int(src), int(dst))
@@ -610,7 +836,7 @@ class PlayerEngine(QObject):
         会被夹住 —— 这正是峰值防削波之外的最后一层保护（见 README 的已知限制：
         用户音量拉满时，需要抬升的曲目抬不到位）。
         """
-        value = self._volume_ratio() * self._fade_factor * self._gain_ratio
+        value = self._volume_ratio() * self._fade_factor * self._gain_ratio * self._sleep_factor
         self._output.setVolume(max(0.0, min(1.0, value)))
 
     def _set_track_gain(self, track, *, ramp: bool = False) -> None:
@@ -811,6 +1037,10 @@ class PlayerEngine(QObject):
         self._pending_seek_ms = pending_seek
         self._seekable = False
         self._lyrics.clear()
+        self._lyric_state = ("", "", "", "")
+        self._lyric_source = ""
+        self._lyric_candidates = []
+        self._lyric_searching = False
         self._lyric_index = -1
         self._lyric_progress = 0.0
         self._loading = True
@@ -866,7 +1096,14 @@ class PlayerEngine(QObject):
             self._loading = False
             self.loadingChanged.emit()
             name = self._requested.name if self._requested else "当前曲目"
-            self.errorOccurred.emit(f"无法播放「{name}」：所有音源均不可用")
+            if self._requested is not None and self._requested.missing:
+                # 歌单导入时没匹配上的占位曲目：别用「所有音源均不可用」这种
+                # 误导性说法，直接告诉用户右键能重新匹配
+                self.errorOccurred.emit(
+                    f"「{name}」还没匹配到可播放的版本，右键这首歌选「重新匹配」"
+                )
+            else:
+                self.errorOccurred.emit(f"无法播放「{name}」：所有音源均不可用")
             return
 
         resolved: Resolved = result
@@ -877,6 +1114,8 @@ class PlayerEngine(QObject):
             self.fallbackUsed.emit(resolved.track.source)
 
         self._player.setSource(QUrl(resolved.play_url))
+        # 换源会重置后端状态，倍速要在 setSource 之后重新压上去
+        self._player.setPlaybackRate(self._rate)
         self._player.play()
         self._fade_in()
         self._progress_timer.start()
@@ -905,31 +1144,45 @@ class PlayerEngine(QObject):
 
     def _lyric_worker(self, seq: int, track: Track) -> None:
         try:
-            from ..sources import get_lyric
+            from ..sources import get_lyric, lyric_candidates
             from ..sources.netease import fetch_lyric_bundle, fetch_translation
 
             want_translation = bool(self._config.get("lyrics.show_translation", True))
             want_roma = bool(self._config.get("lyrics.show_romaji", False))
             want_word = bool(self._config.get("lyrics.dynamic", True))
 
+            uid = track.uid
             raw = ""
             translation = ""
             roma = ""
             word = ""
-            if track.is_local and track.path:
-                # 本地文件优先读同目录的同名 .lrc
+            origin = ""
+
+            # 1) 用户手动指定过歌词：直接用，不再联网（那是他挑中的版本）
+            manual = self._overrides.text(uid)
+            if manual:
+                raw = manual
+                origin = "手动指定"
+
+            # 2) 本地文件同目录的 .lrc 优先于在线
+            if not raw and track.is_local and track.path:
                 raw = _read_local_lrc(track.path) or ""
+                if raw:
+                    origin = "本地 .lrc"
 
             # 去哪儿取歌词：在线曲目用自己的身份；本地文件用**扫描时在线匹配到的**
-            # 那个身份（见 app/core/localmatch.py）。本地曲目没匹配上就没有在线身份，
-            # 这时 source_id 会是 "local" 这种取不到歌词的音源，干脆不请求。
+            # 那个身份（见 app/core/localmatch.py）。覆盖里记着「手动换了哪个源」时
+            # 以覆盖为准 —— 否则改了来源下次又变回去。
             source_id = track.source
             song_id = str(track.songmid or "")
             if track.is_local:
                 source_id = str(track.match_source or "")
                 song_id = str(track.match_songmid or "")
+            override_source, override_songmid = self._overrides.identity(uid)
+            if override_source and override_songmid:
+                source_id, song_id = override_source, override_songmid
 
-            if source_id == "wy" and song_id:
+            if not raw and source_id == "wy" and song_id:
                 # 网易云：逐行 / 翻译 / 罗马音 / **逐字**一次取回。老代码要跑两次
                 # 请求（get_lyric + fetch_translation），而逐字歌词本来就藏在同一
                 # 个接口里（带上 yv/ytv/yrv 即可，见 fetch_lyric_bundle）。
@@ -940,33 +1193,67 @@ class PlayerEngine(QObject):
                     want_word=want_word,
                 )
                 if bundle is not None:
-                    if not raw:
-                        raw = bundle.lrc
+                    raw = bundle.lrc
                     translation = bundle.translation
                     roma = bundle.roma
                     if want_word:
                         word = bundle.word
+                if raw:
+                    origin = "网易云"
 
             if not raw and source_id and song_id:
                 info = track.to_music_info()
                 info.source = source_id
                 info.songmid = song_id
                 raw = get_lyric(info, source_id) or ""
+                if raw:
+                    origin = _source_label(source_id)
                 if raw and source_id == "wy" and not (translation or roma):
                     # 走到这儿说明 bundle 没成（网络抖动 / 接口变了），翻译只能单独再问
                     translation, roma = fetch_translation(
                         song_id, want_translation=want_translation, want_roma=want_roma
                     )
-            self._emitter.lyricReady.emit(seq, (raw, translation, roma, word))
+
+            # 3) 跨源兜底：本曲那个源没有歌词时，按「歌名 + 歌手 + 时长」去别的源找。
+            #    只取一条，而且**不落盘** —— 自动挑的未必对，用户可以在歌词面板里
+            #    手动换一份（见 searchLyricCandidates）。
+            if not raw and bool(self._config.get("lyrics.fallback", True)):
+                try:
+                    found = lyric_candidates(
+                        track.name,
+                        track.singer,
+                        int(track.interval or 0),
+                        exclude_source=source_id if source_id != UNMATCHED_SOURCE else "",
+                        limit=1,
+                        timeout_ms=8000,
+                    )
+                except Exception as e:
+                    logger.debug("跨源歌词兜底失败: %s", e)
+                    found = []
+                if found:
+                    raw = str(found[0].get("lrc") or "")
+                    origin = str(found[0].get("sourceName") or "") + " 兜底"
+
+            self._emitter.lyricReady.emit(seq, (raw, translation, roma, word, origin))
         except Exception as e:
             logger.debug("获取歌词失败: %s", e)
-            self._emitter.lyricReady.emit(seq, ("", "", "", ""))
+            self._emitter.lyricReady.emit(seq, ("", "", "", "", ""))
 
     @Slot(int, object)
     def _on_lyric_ready(self, seq: int, payload: Any) -> None:
         if seq != self._seq:
             return
-        raw, translation, roma, word = _lyric_payload(payload)
+        raw, translation, roma, word, origin = _lyric_payload(payload)
+        self._lyric_state = (raw, translation, roma, word)
+        self._lyric_source = origin
+        self._lyric_candidates = []
+        self._lyric_searching = False
+        self.lyricCandidatesChanged.emit()
+        self._apply_lyric_payload()
+
+    def _apply_lyric_payload(self) -> None:
+        """把 _lyric_state 重新解析一遍（拨偏移 / 换候选都走这里，不重新联网）。"""
+        raw, translation, roma, word = self._lyric_state
         dynamic = bool(self._config.get("lyrics.dynamic", True))
         self._lyrics.clear()
         if raw:
@@ -983,11 +1270,162 @@ class PlayerEngine(QObject):
                         self._lyrics.set_words(word)
                     # 没有真逐字的行再摊一份伪动态（有些歌只有一两行有 yrc）
                     self._lyrics.apply_pseudo()
+                # 用户校准的偏移放在最后：行与字一起平移，高亮与逐字都跟着走
+                offset = self._overrides.offset(self._current.uid if self._current else "")
+                if offset:
+                    self._lyrics.apply_user_offset(offset)
         self._lyric_index = -1
         self._lyric_progress = 0.0
         self.lyricChanged.emit()
         self.lyricIndexChanged.emit()
         self.lyricProgressChanged.emit()
+        self.lyricSourceChanged.emit()
+
+    # ── 歌词覆盖：手动换源 + 时间轴校准 ──────────────────────
+
+    @Property(str, notify=lyricSourceChanged)
+    def lyricSourceLabel(self) -> str:  # noqa: N802
+        """当前歌词是哪来的（空串 = 没有歌词）。"""
+        return self._lyric_source
+
+    @Property(int, notify=lyricSourceChanged)
+    def lyricOffset(self) -> int:  # noqa: N802
+        uid = self._current.uid if self._current else ""
+        return self._overrides.offset(uid) if uid else 0
+
+    @Property(bool, notify=lyricSourceChanged)
+    def lyricOverridden(self) -> bool:  # noqa: N802
+        """这首歌有没有手动覆盖（换过歌词或拨过偏移）。"""
+        uid = self._current.uid if self._current else ""
+        return self._overrides.has(uid) if uid else False
+
+    @Slot(int)
+    def nudgeLyricOffset(self, delta_ms: int) -> None:  # noqa: N802
+        """把歌词整体前移 / 后移（毫秒）。负值 = 歌词提前出现。"""
+        if self._current is None:
+            return
+        value = self._overrides.nudge_offset(self._current.uid, int(delta_ms))
+        self._apply_lyric_payload()
+        self.statusMessage.emit(f"歌词偏移 {value:+d} ms")
+
+    @Slot()
+    def resetLyricOffset(self) -> None:  # noqa: N802
+        if self._current is None:
+            return
+        self._overrides.set_offset(self._current.uid, 0)
+        self._apply_lyric_payload()
+        self.statusMessage.emit("歌词偏移已清零")
+
+    @Slot()
+    def clearLyricOverride(self) -> None:  # noqa: N802
+        """丢掉手动指定的歌词与偏移，回到自动链路（会重新联网取一次）。"""
+        if self._current is None:
+            return
+        self._overrides.clear(self._current.uid)
+        self._lyric_candidates = []
+        self.lyricCandidatesChanged.emit()
+        self._fetch_lyrics(self._seq, self._current)
+        self.statusMessage.emit("已恢复自动获取歌词")
+
+    @Slot()
+    def reloadOverrides(self) -> None:  # noqa: N802
+        """数据包导入之后重新读歌词覆盖，并立刻作用到在播的这首。"""
+        try:
+            self._overrides.load()
+        except Exception as e:
+            logger.debug("重新载入歌词覆盖失败: %s", e)
+            return
+        if self._current is not None and self._lyric_state[0]:
+            self._apply_lyric_payload()
+        self.lyricSourceChanged.emit()
+
+    @Property("QVariantList", notify=lyricCandidatesChanged)
+    def lyricCandidates(self):  # noqa: N802
+        return list(self._lyric_candidates)
+
+    @Property(bool, notify=lyricCandidatesChanged)
+    def lyricSearching(self) -> bool:  # noqa: N802
+        return self._lyric_searching
+
+    @Slot()
+    def searchLyricCandidates(self) -> None:  # noqa: N802
+        """去其它音源搜可选的歌词（异步；结果走 lyricCandidates）。"""
+        track = self._current
+        if track is None:
+            self.errorOccurred.emit("当前没有在播的歌曲")
+            return
+        self._lyric_seq += 1
+        self._lyric_searching = True
+        self._lyric_candidates = []
+        self.lyricCandidatesChanged.emit()
+        threading.Thread(
+            target=self._lyric_search_worker,
+            args=(self._lyric_seq, track),
+            daemon=True,
+            name="lyric-search",
+        ).start()
+
+    def _lyric_search_worker(self, seq: int, track: Track) -> None:
+        try:
+            from ..sources import lyric_candidates
+
+            source_id = track.source
+            if track.is_local:
+                source_id = str(track.match_source or "")
+            override_source, _ = self._overrides.identity(track.uid)
+            if override_source:
+                source_id = override_source
+            found = lyric_candidates(
+                track.name,
+                track.singer,
+                int(track.interval or 0),
+                exclude_source=source_id if source_id != UNMATCHED_SOURCE else "",
+                limit=6,
+                timeout_ms=15000,
+            )
+            self._emitter.lyricCandidatesReady.emit(seq, found)
+        except Exception as e:
+            logger.debug("搜索歌词候选失败: %s", e)
+            self._emitter.lyricCandidatesReady.emit(seq, {"error": str(e)})
+
+    @Slot(int, object)
+    def _on_lyric_candidates(self, seq: int, payload: Any) -> None:
+        if seq != self._lyric_seq:
+            return
+        self._lyric_searching = False
+        if isinstance(payload, dict):
+            self._lyric_candidates = []
+            self.lyricCandidatesChanged.emit()
+            self.errorOccurred.emit(f"没有找到可选歌词：{payload.get('error') or '未知原因'}")
+            return
+        self._lyric_candidates = [c for c in (payload or []) if isinstance(c, dict)]
+        self.lyricCandidatesChanged.emit()
+        if not self._lyric_candidates:
+            self.statusMessage.emit("没有找到其它音源的歌词，可以自己试着手动校准时间轴")
+
+    @Slot(int)
+    def useLyricCandidate(self, index: int) -> None:  # noqa: N802
+        """采用候选里的某一份歌词，并存进覆盖（下次启动仍然是它）。"""
+        items = list(self._lyric_candidates)
+        if not (0 <= int(index) < len(items)) or self._current is None:
+            return
+        chosen = items[int(index)]
+        lrc = str(chosen.get("lrc") or "")
+        if not lrc:
+            return
+        self._overrides.set_text(
+            self._current.uid,
+            lrc,
+            source=str(chosen.get("source") or ""),
+            songmid=str(chosen.get("songmid") or ""),
+            title=str(chosen.get("name") or ""),
+        )
+        self._lyric_state = (lrc, "", "", "")
+        self._lyric_source = str(chosen.get("sourceName") or "") + "（手动）"
+        self._lyric_candidates = []
+        self.lyricCandidatesChanged.emit()
+        self._apply_lyric_payload()
+        self.statusMessage.emit(f"已换用 {chosen.get('sourceName') or '其它音源'} 的歌词")
 
     @Slot()
     def applyLyricSettings(self) -> None:  # noqa: N802
@@ -1097,6 +1535,11 @@ class PlayerEngine(QObject):
         self.errorOccurred.emit(f"播放失败：{name}（{message or '未知错误'}）")
 
     def _advance_auto(self) -> None:
+        if self._sleep_after_track:
+            # 「播完本曲再停」：媒体已经自然结束，这里不要再切下一首
+            self._player.pause()
+            self._finish_sleep("睡眠定时：当前曲目已播完，已暂停")
+            return
         idx = self._queue.next_index(auto_advance=True)
         if idx is None:
             self.stop()
@@ -1240,15 +1683,25 @@ class PlayerEngine(QObject):
 
 
 def _lyric_payload(payload: Any) -> tuple:
-    """把歌词线程投递回来的载荷拆成 ``(逐行, 翻译, 罗马音, 逐字)``。
+    """把歌词线程投递回来的载荷拆成 (逐行, 翻译, 罗马音, 逐字, 来源)。
 
     载荷是元组；长度不对（旧格式 / 异常）时一律按空处理，不让界面拿到半个字段。
     """
     if not isinstance(payload, tuple):
-        return ("", "", "", "")
-    values = list(payload[:4])
-    values += [""] * (4 - len(values))
+        return ("", "", "", "", "")
+    values = list(payload[:5])
+    values += [""] * (5 - len(values))
     return tuple("" if v is None else v for v in values)
+
+
+def _source_label(source_id: str) -> str:
+    """音源 id → 界面上的名字（取不到就原样返回）。"""
+    try:
+        from ..sources import SOURCE_NAMES
+
+        return SOURCE_NAMES.get(str(source_id or ""), str(source_id or ""))
+    except Exception:
+        return str(source_id or "")
 
 
 def _read_local_lrc(audio_path: str) -> Optional[str]:

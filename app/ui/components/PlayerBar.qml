@@ -439,6 +439,77 @@ Rectangle {
                 onClicked: app.toggleQueuePanel()
             }
 
+            // 播放选项：倍速 / 睡眠定时（不是常用操作，收进菜单里不占位置）
+            FluIconButton {
+                id: optionsButton
+                objectName: "playerOptionsButton"
+                Layout.preferredWidth: 30
+                Layout.preferredHeight: 34
+                Layout.alignment: Qt.AlignVCenter
+                iconSize: 15
+                iconSource: FluentIcons.More
+                iconColor: (player.sleepActive || Math.abs(player.playbackRate - 1.0) > 0.01)
+                           ? Theme.accent : Theme.textSecondary
+                text: player.sleepActive
+                      ? ("睡眠定时 " + player.sleepLabel + "（点击修改）")
+                      : (Math.abs(player.playbackRate - 1.0) > 0.01
+                         ? ("播放速度 " + player.playbackRate.toFixed(2) + " 倍（点击修改）")
+                         : "播放选项")
+                onClicked: optionsMenu.popup()
+
+                FluMenu {
+                    id: optionsMenu
+                    objectName: "playerOptionsMenu"
+                    width: 220
+
+                    FluMenuItem {
+                        text: "播放速度"
+                        enabled: false
+                    }
+
+                    Repeater {
+                        model: [
+                            { "value": 0.75, "label": "0.75x" },
+                            { "value": 1.0, "label": "1.0x" },
+                            { "value": 1.25, "label": "1.25x" },
+                            { "value": 1.5, "label": "1.5x" },
+                            { "value": 2.0, "label": "2.0x" }
+                        ]
+                        delegate: FluMenuItem {
+                            required property var modelData
+                            text: (Math.abs(player.playbackRate - modelData.value) < 0.01 ? "✓ " : "     ")
+                                  + modelData.label
+                            onClicked: player.setPlaybackRate(modelData.value)
+                        }
+                    }
+
+                    FluMenuItem {
+                        text: "睡眠定时"
+                        enabled: false
+                    }
+
+                    Repeater {
+                        model: player.sleepPresets()
+                        delegate: FluMenuItem {
+                            required property var modelData
+                            text: "     " + modelData.label + "后暂停"
+                            onClicked: player.startSleepTimer(modelData.minutes)
+                        }
+                    }
+
+                    FluMenuItem {
+                        text: player.sleepMode === "after_track" ? "✓ 播完当前曲目后暂停" : "     播完当前曲目后暂停"
+                        onClicked: player.sleepAfterCurrent()
+                    }
+
+                    FluMenuItem {
+                        text: "取消睡眠定时"
+                        enabled: player.sleepActive
+                        onClicked: player.cancelSleepTimer()
+                    }
+                }
+            }
+
             // 音量
             FluIconButton {
                 Layout.preferredWidth: 30
