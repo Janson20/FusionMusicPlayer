@@ -493,7 +493,7 @@ Android 端见 [mobile/FEATURES.md](mobile/FEATURES.md)。
 * 退出走的是 `QGuiApplication.exit(0)`，**不是 QML 的 `Qt.quit()`**：托盘图标只要
   露过面，`Qt.quit()`（= `QCoreApplication::quit()`）就会被吞掉 —— Qt 有意让
   「有托盘的程序」不因窗口关闭而退出（托盘的意义就是窗口关了程序还在），而
-  `quit()` 尊重这层拦截。用它的话点了「退出程序」毫无反应，用户再点一次 ✕ 又弹
+  `quit()` 尊重这层拦截。用它的话点了「退出程序」毫无反应，用户再点一次关闭按钮又弹
   一遍询问框，看起来就是个死循环。`exit(0)` 是 `quit()` 文档里写的等价物，只是
   不受拦截影响，`aboutToQuit`（存档那一步）照样会发。
 * 退出前**先把窗口收掉再退**：拆引擎（媒体后端、整棵 QML 对象树、托盘图标）要花
@@ -640,28 +640,21 @@ QML 编译缓存（`*.qmlc`）Qt 6 **默认就开着**，不需要额外配置
 
 默认 `./data/`（程序所在目录），全部内容如下：
 
-```
-data/
-├── config.json          设置
-├── credentials.enc      网易云凭据（AES-256-GCM，认证加密）
-├── keys/master.key      主密钥（便携模式下为裸密钥，否则由 DPAPI 按当前用户保护）
-├── keys/master.salt     PBKDF2 盐（主密码模式下生成）
-├── playlists.json       歌单
-├── favorites.json       我喜欢的音乐
-├── history.json         播放历史
-├── local.json           本地曲库索引（含在线匹配到的封面与曲目身份）
-├── session.json         上次播放的队列 / 在播曲目 / 进度（退出时写掉，启动时读回）
-├── lyrics_overrides.json 歌词手动换源与时间轴校准（按曲目 uid；删掉只是回到自动链路）
-├── source_health.json   音源健康度统计（删掉只是重新积累）
-├── backgrounds/         自定义背景图（按内容摘要命名，配置里只存文件名）
-├── backups/             导入数据包前的自动备份（<时间戳>/ 目录，可手动清理）
-├── loudness.json        音量均衡的响度测量值（按曲目 uid；删掉只是重新分析一遍）
-├── updates/             自动更新：下载的安装包、解压暂存、替换脚本与回滚备份
-├── cache/               封面 / 歌词 / 音频缓存（内嵌封面也落在这里），login/ 下有登录二维码
-└── logs/
-    ├── fusion.log       运行日志（滚动，2MB × 4）
-    └── update.log       自动更新的执行日志（替换脚本写的，出问题时先看它）
-```
+- `config.json` —— 设置
+- `credentials.enc` —— 网易云凭据（AES-256-GCM，认证加密）
+- `keys/master.key` —— 主密钥（便携模式下为裸密钥，否则由 DPAPI 按当前用户保护）
+- `keys/master.salt` —— PBKDF2 盐（主密码模式下生成）
+- `playlists.json` / `favorites.json` / `history.json` —— 歌单 / 我喜欢的音乐 / 播放历史
+- `local.json` —— 本地曲库索引（含在线匹配到的封面与曲目身份）
+- `session.json` —— 上次播放的队列 / 在播曲目 / 进度（退出时写掉，启动时读回）
+- `lyrics_overrides.json` —— 歌词手动换源与时间轴校准（按曲目 uid；删掉只是回到自动链路）
+- `source_health.json` —— 音源健康度统计（删掉只是重新积累）
+- `loudness.json` —— 音量均衡的响度测量值（按曲目 uid；删掉只是重新分析一遍）
+- `backgrounds/` —— 自定义背景图（按内容摘要命名，配置里只存文件名）
+- `backups/` —— 导入数据包前的自动备份（`<时间戳>/` 目录，可手动清理）
+- `updates/` —— 自动更新：下载的安装包、解压暂存、替换脚本与回滚备份
+- `cache/` —— 封面 / 歌词 / 音频缓存（内嵌封面也落在这里），`login/` 下有登录二维码
+- `logs/fusion.log` —— 运行日志（滚动，2MB × 4）；`logs/update.log` —— 自动更新的执行日志（替换脚本写的，出问题时先看它）
 
 `cache/media/` 里的音频**按曲目身份命名**（`source:songmid:音质` 的摘要），
 **不是**按播放地址：网易云的地址里嵌着当前时间戳
@@ -687,99 +680,96 @@ data/
 
 ## 项目结构
 
-```
-FusionMusicPlayer/
-├── main.py                      入口（先起启动画面 → 依赖自检 → 装配）
-├── requirements.txt / requirements-dev.txt
-├── build.spec                   PyInstaller 打包配置
-├── app/
-│   ├── application.py           QGuiApplication + QML 引擎装配
-│   ├── _version.py              版本号唯一来源（发布脚本 / 流水线覆写）
-│   ├── splash.py                启动画面：底图解析 / 主题 / 对外工厂
-│   ├── splash_window.py         启动画面：窗口、消息循环、GDI 绘制
-│   ├── splash_win32.py          启动画面用到的 Win32 常量 / 结构体 / 函数原型
-│   ├── startup.py               启动阶段计时（FMP_TRACE_STARTUP=1）
-│   ├── lazy.py                  延迟导入代理（requests 不在启动链上）
-│   ├── paths.py                 程序 / 数据目录解析、file:// URL 与文件夹路径归一
-│   ├── config.py                设置持久化（浅合并 + 点号路径）
-│   ├── jsonio.py                JSON / 字节的原子落盘与损坏备份
-│   ├── units.py                 体积换算与「字符串转整数」的唯一实现
-│   ├── shellopen.py             用系统默认程序打开文件 / 在资源管理器中定位
-│   ├── hotkeys.py               全局热键（Win32 RegisterHotKey + Qt 原生事件过滤）
-│   ├── security/vault.py        凭据加密仓库
-│   ├── sources/                 音源层
-│   │   ├── __init__.py          惰性注册表 + 跨源兜底 + 音源健康度排序
-│   │   ├── base.py utils.py wy.py kw.py kg.py mg.py tx.py bili.py   取自 FMCL（见 NOTICE.md）
-│   │   └── netease.py           网易云补充接口（发现页 / 歌词 bundle / 歌曲百科）
-│   ├── core/
-│   │   ├── models.py            Track 模型 + QML 列表模型
-│   │   ├── trackmatch.py        跨音源「同一首歌」判定（歌名 + 歌手 + 时长）
-│   │   ├── trackutil.py         曲目形态归一（Track / MusicInfo / 字典 / QJSValue）
-│   │   ├── playlist_files.py    歌单文件读写（M3U8 / CSV / JSON / 文本）
-│   │   ├── transfer.py          数据包（备份 / 迁移）的打包、校验与合并
-│   │   ├── lyric_overrides.py   歌词手动换源与时间轴校准的持久化
-│   │   ├── source_health.py     音源健康度（成功率 / 耗时 / 自动降级）
-│   │   ├── backgrounds.py       自定义背景图的入库 / 替换 / 清理
-│   │   ├── covers.py            封面保存：取封面 / 去缩略参数 / 纠正扩展名
-│   │   ├── naming.py            文件名清洗、命名模板与扩展名纠正（下载与封面共用）
-│   │   ├── queue.py             单一队列与播放模式
-│   │   ├── session.py           上次播放会话的读写（在播曲目 / 队列 / 进度）
-│   │   ├── player.py            QMediaPlayer 播放引擎（音量 = 用户音量 × 淡入淡出 × 均衡增益）
-│   │   ├── resolver.py          地址解析 / 校验 / 跨源兜底
-│   │   ├── lyrics.py            LRC 解析 + 逐字歌词（yrc 解析 / 伪动态 / 逐字进度）
-│   │   ├── roam.py              漫游的续歌时机与理由清洗（纯逻辑）
-│   │   ├── localmatch.py        本地曲目的在线匹配规则（纯逻辑）
-│   │   ├── loudness.py          响度测算：K 加权 + 门限积分响度 + 增益（纯函数）
-│   │   ├── loudness_decode.py   QAudioDecoder 的配置与缓冲处理、兜底下载、ReplayGain 标签
-│   │   ├── loudness_store.py    响度测量值缓存 + 音源中位增益兜底（纯数据）
-│   │   ├── loudness_service.py  分析队列：主线程事件驱动解码，切歌即取消
-│   │   ├── updater.py           更新源：版本比较 / 资产选择 / 摘要校验 / 下载（不依赖 Qt）
-│   │   ├── update_install.py    更新的落盘侧：暂存、解压、替换脚本与回滚
-│   │   ├── downloader.py        下载引擎：降档、校验、原子落盘、暂停续传、并发
-│   │   ├── download_writer.py   下载产物：.lrc 边车、标签、内嵌封面
-│   │   ├── store.py             歌单 / 收藏 / 历史 / 本地曲库
-│   │   ├── cache.py             封面 / 歌词 / 音频缓存（按曲目身份命名）与 LRU 清理
-│   │   ├── account.py           网易云登录、凭据持久化与续期
-│   │   ├── browser_login.py     用系统 Edge / Chrome 完成网页登录并读取 Cookie
-│   │   ├── login_transfer.py    桌面 → 手机的一次性加密登录移交
-│   │   └── login_qr.py          局域网地址、内存二维码与二维码渲染
-│   ├── bridges/                 QML ↔ Python 控制器
-│   │   ├── app.py               导航 / 通知 / 窗口状态 / 封面保存
-│   │   ├── search.py            多音源搜索（含搜索置顶卡片、搜索联想）
-│   │   ├── library.py           歌单 / 收藏 / 本地扫描与在线匹配
-│   │   ├── discover.py          推荐 / 排行榜 / 歌单详情
-│   │   ├── detail.py            详情页基类（歌手页 / 专辑页共用）
-│   │   ├── artist.py            歌手页（按 id 或名字打开）
-│   │   ├── album.py             专辑页（按 id 或名字打开）
-│   │   ├── roam.py              漫游流（取数 + 自动续歌）
-│   │   ├── wiki.py              歌曲百科（懒加载 + 跟着当前曲目走）
-│   │   ├── settings.py          设置、缓存管理、数据包与音量均衡统计
-│   │   ├── download.py          下载任务列表、进度与批量下载
-│   │   └── update.py            自动更新的状态机（检查 / 下载 / 安装 / 回滚提示）
-│   └── ui/                      QML 界面
-│       ├── Main.qml qmldir Theme.qml ArtistNames.js
-│       ├── components/          标题栏 / 导航 / 播放栏 / 曲目行 / 对话框…
-│       │                        LazyPage.qml —— 页面按需实例化的容器
-│       │                        AppBackground.qml —— 窗口背景层（自定义背景图）
-│       │                        TrackListView.qml / TrackRow.qml / TrackSelectionBar.qml
-│       │                        ArtistLinkRow.qml / ArtistMenu.qml —— 可点歌手名与折叠
-│       │                        CardPanel.qml / OverlayBackdrop.qml / DetailBackBar.qml
-│       │                        AppWindow.qml / SaveFileDialog.qml —— 窗口与另存为骨架
-│       │                        DownloadDialog.qml / DownloadSaveDialog.qml
-│       │                        CoverSaveDialog.qml / ImportBundleDialog.qml / InputDialog.qml
-│       │                        PercentSliderRow.qml / QualityComboBox.qml —— 设置项
-│       ├── pages/               发现 / 漫游 / 搜索 / 我的音乐 / 本地 / 队列 / 下载
-│       ├── panels/              展开播放页 / 歌单详情 / 歌手详情 / 专辑详情
-│       └── windows/             设置 / 登录（启动时不实例化，用到才建）
-├── assets/                      图标与启动画面底图
-├── tests/                       离线核心回归 / 启动链 / QML 冒烟
-├── tools/                       打包审计与可行性探测脚本
-├── scripts/release.py           一条命令发版
-├── docs/screenshots/            README 截图
-├── NOTICE.md                    音源实现来源与第三方许可
-├── mobile/                      Android 客户端（见 mobile/README.md）
-└── .github/workflows/           ci.yml / android.yml / release.yml
-```
+- `main.py` —— 入口（先起启动画面 → 依赖自检 → 装配）
+- `requirements.txt` / `requirements-dev.txt` —— 运行依赖 / 开发与打包依赖
+- `build.spec` —— PyInstaller 打包配置
+- `app/` —— 应用主体
+  - `application.py` —— QGuiApplication + QML 引擎装配
+  - `_version.py` —— 版本号唯一来源（发布脚本 / 流水线覆写）
+  - `splash.py` —— 启动画面：底图解析 / 主题 / 对外工厂
+  - `splash_window.py` —— 启动画面：窗口、消息循环、GDI 绘制
+  - `splash_win32.py` —— 启动画面用到的 Win32 常量 / 结构体 / 函数原型
+  - `startup.py` —— 启动阶段计时（`FMP_TRACE_STARTUP=1`）
+  - `lazy.py` —— 延迟导入代理（`requests` 不在启动链上）
+  - `paths.py` —— 程序 / 数据目录解析、`file://` URL 与文件夹路径归一
+  - `config.py` —— 设置持久化（浅合并 + 点号路径）
+  - `jsonio.py` —— JSON / 字节的原子落盘与损坏备份
+  - `units.py` —— 体积换算与「字符串转整数」的唯一实现
+  - `shellopen.py` —— 用系统默认程序打开文件 / 在资源管理器中定位
+  - `hotkeys.py` —— 全局热键（Win32 `RegisterHotKey` + Qt 原生事件过滤）
+  - `security/vault.py` —— 凭据加密仓库
+  - `sources/` —— 音源层
+    - `__init__.py` —— 惰性注册表 + 跨源兜底 + 音源健康度排序
+    - `base.py` / `utils.py` / `wy.py` / `kw.py` / `kg.py` / `mg.py` / `tx.py` / `bili.py` —— 取自 FMCL（见 NOTICE.md）
+    - `netease.py` —— 网易云补充接口（发现页 / 歌词 bundle / 歌曲百科）
+  - `core/` —— 播放、歌词、下载、缓存、账号等业务核心
+    - `models.py` —— Track 模型 + QML 列表模型
+    - `trackmatch.py` —— 跨音源「同一首歌」判定（歌名 + 歌手 + 时长）
+    - `trackutil.py` —— 曲目形态归一（Track / MusicInfo / 字典 / QJSValue）
+    - `playlist_files.py` —— 歌单文件读写（M3U8 / CSV / JSON / 文本）
+    - `transfer.py` —— 数据包（备份 / 迁移）的打包、校验与合并
+    - `lyric_overrides.py` —— 歌词手动换源与时间轴校准的持久化
+    - `source_health.py` —— 音源健康度（成功率 / 耗时 / 自动降级）
+    - `backgrounds.py` —— 自定义背景图的入库 / 替换 / 清理
+    - `covers.py` —— 封面保存：取封面 / 去缩略参数 / 纠正扩展名
+    - `naming.py` —— 文件名清洗、命名模板与扩展名纠正（下载与封面共用）
+    - `queue.py` —— 单一队列与播放模式
+    - `session.py` —— 上次播放会话的读写（在播曲目 / 队列 / 进度）
+    - `player.py` —— QMediaPlayer 播放引擎（音量 = 用户音量 × 淡入淡出 × 均衡增益）
+    - `resolver.py` —— 地址解析 / 校验 / 跨源兜底
+    - `lyrics.py` —— LRC 解析 + 逐字歌词（yrc 解析 / 伪动态 / 逐字进度）
+    - `roam.py` —— 漫游的续歌时机与理由清洗（纯逻辑）
+    - `localmatch.py` —— 本地曲目的在线匹配规则（纯逻辑）
+    - `loudness.py` —— 响度测算：K 加权 + 门限积分响度 + 增益（纯函数）
+    - `loudness_decode.py` —— QAudioDecoder 的配置与缓冲处理、兜底下载、ReplayGain 标签
+    - `loudness_store.py` —— 响度测量值缓存 + 音源中位增益兜底（纯数据）
+    - `loudness_service.py` —— 分析队列：主线程事件驱动解码，切歌即取消
+    - `updater.py` —— 更新源：版本比较 / 资产选择 / 摘要校验 / 下载（不依赖 Qt）
+    - `update_install.py` —— 更新的落盘侧：暂存、解压、替换脚本与回滚
+    - `downloader.py` —— 下载引擎：降档、校验、原子落盘、暂停续传、并发
+    - `download_writer.py` —— 下载产物：`.lrc` 边车、标签、内嵌封面
+    - `store.py` —— 歌单 / 收藏 / 历史 / 本地曲库
+    - `cache.py` —— 封面 / 歌词 / 音频缓存（按曲目身份命名）与 LRU 清理
+    - `account.py` —— 网易云登录、凭据持久化与续期
+    - `browser_login.py` —— 用系统 Edge / Chrome 完成网页登录并读取 Cookie
+    - `login_transfer.py` —— 桌面 → 手机的一次性加密登录移交
+    - `login_qr.py` —— 局域网地址、内存二维码与二维码渲染
+  - `bridges/` —— QML ↔ Python 控制器
+    - `app.py` —— 导航 / 通知 / 窗口状态 / 封面保存
+    - `search.py` —— 多音源搜索（含搜索置顶卡片、搜索联想）
+    - `library.py` —— 歌单 / 收藏 / 本地扫描与在线匹配
+    - `discover.py` —— 推荐 / 排行榜 / 歌单详情
+    - `detail.py` —— 详情页基类（歌手页 / 专辑页共用）
+    - `artist.py` —— 歌手页（按 id 或名字打开）
+    - `album.py` —— 专辑页（按 id 或名字打开）
+    - `roam.py` —— 漫游流（取数 + 自动续歌）
+    - `wiki.py` —— 歌曲百科（懒加载 + 跟着当前曲目走）
+    - `settings.py` —— 设置、缓存管理、数据包与音量均衡统计
+    - `download.py` —— 下载任务列表、进度与批量下载
+    - `update.py` —— 自动更新的状态机（检查 / 下载 / 安装 / 回滚提示）
+  - `ui/` —— QML 界面
+    - `Main.qml` / `qmldir` / `Theme.qml` / `ArtistNames.js` —— 入口、模块声明、主题令牌与歌手名解析
+    - `components/` —— 标题栏 / 导航 / 播放栏 / 曲目行 / 对话框等可复用组件
+      - `LazyPage.qml` —— 页面按需实例化的容器
+      - `AppBackground.qml` —— 窗口背景层（自定义背景图）
+      - `TrackListView.qml` / `TrackRow.qml` / `TrackSelectionBar.qml` —— 曲目列表与多选工具条
+      - `ArtistLinkRow.qml` / `ArtistMenu.qml` —— 可点歌手名与折叠
+      - `CardPanel.qml` / `OverlayBackdrop.qml` / `DetailBackBar.qml` —— 卡片与覆盖层骨架
+      - `AppWindow.qml` / `SaveFileDialog.qml` —— 窗口与另存为骨架
+      - `DownloadDialog.qml` / `DownloadSaveDialog.qml` —— 下载与另存为
+      - `CoverSaveDialog.qml` / `ImportBundleDialog.qml` / `InputDialog.qml` —— 封面保存与输入对话框
+      - `PercentSliderRow.qml` / `QualityComboBox.qml` —— 设置项控件
+    - `pages/` —— 发现 / 漫游 / 搜索 / 我的音乐 / 本地 / 队列 / 下载
+    - `panels/` —— 展开播放页 / 歌单详情 / 歌手详情 / 专辑详情
+    - `windows/` —— 设置 / 登录（启动时不实例化，用到才建）
+- `assets/` —— 图标与启动画面底图
+- `tests/` —— 离线核心回归 / 启动链 / QML 冒烟
+- `tools/` —— 打包审计与可行性探测脚本
+- `scripts/release.py` —— 一条命令发版
+- `docs/screenshots/` —— README 截图
+- `NOTICE.md` —— 音源实现来源与第三方许可
+- `mobile/` —— Android 客户端（见 mobile/README.md）
+- `.github/workflows/` —— `ci.yml` / `android.yml` / `release.yml`
 
 ## 相对 FMCL 的改动
 
@@ -995,7 +985,7 @@ SHA-256 校验、发行形态判定、更新脚本必须排除 `data/` 且失败
 （媒体还没交给播放器，`play()` 是空操作）、或者进度没接着上次走；关闭主窗口
 没有把关闭事件拦下来（窗口被销毁、进程也跟着退了，或者反过来 —— 托盘用不了
 却把窗口藏了起来，用户再也找不回程序）；点「退出程序」退不出去（托盘图标露过面
-之后 `Qt.quit()` 会被吞掉，用户再点 ✕ 又弹一次询问框，看着像死循环）；
+之后 `Qt.quit()` 会被吞掉，用户再点关闭按钮又弹一次询问框，看着像死循环）；
 音量均衡把滑块带跑（`QAudioOutput.volume()` 是「用户音量 × 淡入淡出 × 均衡增益」的
 乘积，滑块必须绑用户音量那一项）；自动更新在源码运行时也走自动安装这条路
 （本该只提供「打开发布页」）；**背景图设置了却没生效**（选图后背景层必须真的拿到
@@ -1027,9 +1017,9 @@ CI 里跑它需要在 ubuntu runner 上装一整套 Qt 的 X / OpenGL / 音频�
 信号参数注入：
 
 ```qml
-// ✗ Qt 6.7+ 会报 Parameter "pageId" is not declared
+// 反例：Qt 6.7+ 会报 Parameter "pageId" is not declared
 onPageRequested: app.go(pageId)
-// ✓
+// 正例
 onPageRequested: function (pageId) { app.go(pageId) }
 ```
 

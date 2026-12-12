@@ -88,20 +88,19 @@
 |---|---|
 | ![导航栏折叠为图标模式后的主界面](docs/screenshots/compact-nav.png) | |
 
-```
-┌──────────────────────────────────────────────────────────────┐
-│ ◈ Fusion Music Player                       ⚙   −   □   ✕    │  标题栏
-├────────────┬─────────────────────────────────────────────────┤
-│  发现音乐   │                  主界面                          │
-│  漫游       │      （发现 / 漫游 / 搜索 / 我的音乐 / 本地）      │
-│  搜索       │                                                 │
-│  我的音乐   │                                                 │
-│  本地音乐   │                                                 │
-│  播放队列   │                                                 │
-│  下载       │                                                 │
-├────────────┴─────────────────────────────────────────────────┤
-│ (封面) 曲名/歌手  ⏮  ▶  ⏭   ─────●─────  🔊 ────  ≡    ⌃     │  播放栏
-└──────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+    TITLE["标题栏：品牌 · 设置 · 系统按钮"]
+    subgraph MAIN["主窗口"]
+        direction LR
+        NAV["左侧导航<br/>发现音乐 · 漫游 · 搜索 · 我的音乐<br/>本地音乐 · 播放队列 · 下载"]
+        PAGE["内容区<br/>当前页面"]
+    end
+    PLAYER["底部播放栏<br/>封面 · 曲名与歌手 · 上一首 / 播放 / 下一首 · 进度 · 音量 · 更多 · 展开"]
+    TITLE --> NAV
+    TITLE --> PAGE
+    NAV --> PLAYER
+    PAGE --> PLAYER
 ```
 
 主题支持跟随系统 / 浅色 / 深色三档，配 6 套预设主色（星云紫、冰川蓝、青竹、朱砂、琥珀、绯樱），也能直接改 `config.json` 的 `appearance.accent` 自定义。导航栏可折叠为图标模式；「外观 → 背景图」可以拿自己的图当窗口背景，按区域调透明度、磨砂与蒙版。
@@ -222,19 +221,24 @@ FUSION_MUSIC_HOME=/mnt/music/FusionData python main.py
 
 ## 工作原理
 
-```
-main.py
-  └─ app/application.py ── 装配 QGuiApplication + QML 引擎，注册 bridges
-       │
-       ├─ app/ui/        QML 界面（Main.qml + pages/ + panels/ + components/）
-       │     │
-       │     └────────► app/bridges/   QML ↔ Python 控制器
-       │                      │
-       │                      ├─► app/core/      播放 / 队列 / 歌词 / 响度 / 下载 / 缓存 / 账号
-       │                      ├─► app/sources/   六家音源协议（8 个文件取自 FMCL）
-       │                      └─► app/security/  AES-256-GCM 凭据仓库
-       │
-       └─ app/splash*.py 纯 Win32 启动画面（Qt 起来之前先出画面，不依赖 Qt）
+```mermaid
+flowchart TD
+    MAIN["main.py"]
+    APP["app/application.py<br/>装配 QGuiApplication 与 QML 引擎，注册 bridges"]
+    UI["app/ui/*.qml<br/>Main.qml · pages/ · panels/ · components/"]
+    BR["app/bridges/*.py<br/>QML ↔ Python 控制器"]
+    CORE["app/core/*.py<br/>播放 / 队列 / 歌词 / 响度 / 下载 / 缓存 / 账号"]
+    SRC["app/sources/*.py<br/>六家音源协议（8 个文件取自 FMCL）"]
+    SEC["app/security/*.py<br/>AES-256-GCM 凭据仓库"]
+    SPLASH["app/splash*.py<br/>纯 Win32 启动画面（Qt 起来之前先出画面）"]
+
+    MAIN --> APP
+    APP --> UI
+    UI --> BR
+    BR --> CORE
+    BR --> SRC
+    BR --> SEC
+    MAIN -.-> SPLASH
 ```
 
 - **音源层**：`sources/__init__.py` 是惰性注册表 + 跨源兜底。五家音源并发搜索，播放时先在同源按档位回退，再按兜底顺序换源重试；B 站只排在兜底链里（`FALLBACK_ONLY_SOURCES`），且它的构造需要联网抓 buvid，所以是惰性实例化的。

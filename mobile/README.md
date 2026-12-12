@@ -137,19 +137,17 @@ base64 -w0 release.jks > release.jks.b64
 
 App 私有目录下的 `data/` 与桌面端同名同结构：
 
-```
-files/data/config.json
-files/data/credentials.enc
-files/data/keys/master.key            （密钥解不开时旧文件改名 master.key.unreadable）
-files/data/playlists.json / favorites.json / history.json / local.json
-files/data/lyrics_overrides.json / source_health.json
-files/data/backups/<时间戳>/          （导入数据包前的自动备份）
-files/data/session.json / downloads.json / loudness.json
-files/data/background.img
-files/data/cache/{cover,lyric,media,downloads,loudness}
-files/data/updates/
-files/data/logs/fusion.log            （滚动 fusion.1~3.log）
-```
+- `files/data/config.json`
+- `files/data/credentials.enc`
+- `files/data/keys/master.key` —— 密钥解不开时旧文件改名 `master.key.unreadable`
+- `files/data/playlists.json` / `favorites.json` / `history.json` / `local.json`
+- `files/data/lyrics_overrides.json` / `source_health.json`
+- `files/data/backups/<时间戳>/` —— 导入数据包前的自动备份
+- `files/data/session.json` / `downloads.json` / `loudness.json`
+- `files/data/background.img`
+- `files/data/cache/{cover,lyric,media,downloads,loudness}`
+- `files/data/updates/`
+- `files/data/logs/fusion.log` —— 滚动 `fusion.1~3.log`
 
 列表封面的 Coil 磁盘缓存位于应用 `cache/cover_cache`（系统可回收），不放在 `data/`；设置页「清封面 / 歌词」会同时清理内存缓存和这个目录。
 
