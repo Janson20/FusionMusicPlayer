@@ -1,6 +1,7 @@
 # 功能详解（桌面端）
 
 本文是 [README.md](README.md) 的详细版：逐项功能、实现取舍、数据格式与已知限制都在这里。
+只想先跑起来看 [快速开始](README.md#快速开始)，只关心边界看 [已知限制](#已知限制)；
 Android 端见 [mobile/FEATURES.md](mobile/FEATURES.md)。
 
 ## 目录
@@ -901,7 +902,7 @@ FMCL 的音乐模块是 `customtkinter` + `pygame.mixer`，UI 约 4300 行不可
 
 ```bash
 python main.py                       # 运行
-python tests/test_core.py            # 核心逻辑回归（离线，121 项）
+python tests/test_core.py            # 核心逻辑回归（离线）
 python tests/test_startup.py         # 启动链回归（离线：启动画面资源 / 延迟导入 / 计时）
 python tests/test_ui_smoke.py        # QML 界面冒烟（需要显示环境）
 python tools/check_qml_signals.py    # QML 信号处理器静态检查
@@ -1036,7 +1037,7 @@ onPageRequested: function (pageId) { app.go(pageId) }
 处理器。这条检查留在 CI 里，因为它能覆盖全部 QML 文件，而界面冒烟测试只在本地跑。
 `tools/fix_qml_signals.py` 是它的自动修复版。
 
-代码风格：`python -m pyflakes main.py app/*.py app/bridges app/core app/security tests`
+代码风格（与 CI 一致）：`python -m pyflakes main.py app/*.py app/bridges app/core app/security app/sources/__init__.py app/sources/netease.py scripts tests tools`
 
 > `app/sources/` 下取自 FMCL 的 8 个文件以上游代码为基线，只做了两类本地改动：
 > 包内 import 改相对导入（`requests` 改延迟代理），以及解析时多填一个 `vip`
@@ -1060,7 +1061,7 @@ $env:FMP_ONEFILE="1"; python -m PyInstaller build.spec  # 单文件模式
 python tools/audit_bundle.py dist/FusionMusicPlayer     # 校验依赖是否齐全
 ```
 
-产物在 `dist/`。目录模式约 204 MB，单文件模式约 100 MB 出头。
+产物在 `dist/`。目录模式是一个文件夹（启动快），单文件模式只有一个 exe（首次启动要先解压到临时目录）——体积以实际构建结果为准，不在文档里记数字。
 
 `build.spec` 里有三处容易踩的坑，都写在注释里了：
 

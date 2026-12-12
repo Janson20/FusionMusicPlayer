@@ -23,12 +23,13 @@ Fusion Music Player 采用 **GPL-3.0-only** 许可（见 `LICENSE`）。
 
 > 上述 `requests` 的改动只动 import 形式与注解求值时机，调用点、协议与解析逻辑
 > 一字未改（`requests.get(...)`、`except requests.RequestException` 等写法照旧）。
-> 目的是把 `import requests` 那 0.4 秒移出启动链，理由与实测见 README 的
-> 「启动画面与启动速度」。
+> 目的是把 `import requests` 那 0.4 秒移出启动链，理由与实测见 [FEATURES.md 的
+> 「启动画面与启动速度」](FEATURES.md#启动画面与启动速度)（[README.md](README.md#工作原理) 的
+> 「工作原理」小节有摘录）。
 >
 > `vip` 标记是本项目新增的展示字段：只在各源解析时多算一个布尔（平台自己的
-> 会员 / 付费字段），**不改变**音质判定、取播放地址与跨源兜底顺序。对照表见
-> README「歌曲 VIP 标记」。
+> 会员 / 付费字段），**不改变**音质判定、取播放地址与跨源兜底顺序。六家平台的
+> 口径对照见 [FEATURES.md 的「音源」](FEATURES.md#音源)。
 
 `app/sources/__init__.py` 中的跨源兜底算法（`resolve_track` /
 `_quality_attempt_order` / `duration_matches` 的调用约定）同样移植自 FMCL，

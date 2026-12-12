@@ -1,6 +1,7 @@
 # 功能详解（Android 端）
 
 本文是 [mobile/README.md](README.md) 的详细版。桌面端见 [../FEATURES.md](../FEATURES.md)。
+哪些功能已过真机验证、哪些还在等设备回归，先看 [验证状态](#验证状态)。
 
 ## 界面与导航
 
@@ -244,8 +245,7 @@ files/data/logs/fusion.log            （滚动 fusion.1~3.log）
 
 已完成：
 
-- 编译与打包：`:app:compileDebugKotlin`、`:app:assembleDebug`、R8 release 打包通过，
-  debug APK 约 27 MB（版本 1.1.0）。
+- 编译与打包：`:app:compileDebugKotlin`、`:app:assembleDebug`、R8 release 打包通过。
 - 真机冒烟一轮：冷启动、发现页、播放、上一首 / 下一首、媒体通知控制。
 
 仍待完整设备回归：
