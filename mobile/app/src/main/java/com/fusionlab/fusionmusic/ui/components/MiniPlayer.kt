@@ -9,14 +9,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fusionlab.fusionmusic.playback.PlaybackRepository
 import com.fusionlab.fusionmusic.ui.theme.FusionDimens
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 @Composable
 fun MiniPlayer(
@@ -41,12 +37,12 @@ fun MiniPlayer(
     val snapshot by repository.snapshot.collectAsStateWithLifecycle()
     val track = snapshot.current ?: return
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 3.dp,
-        shadowElevation = 1.dp
+        tonalElevation = 0.dp,
+        shadowElevation = 2.dp
     ) {
         Column {
             val progress = if (snapshot.durationMs > 0) {
@@ -54,9 +50,9 @@ fun MiniPlayer(
             } else {
                 0f
             }
-            LinearProgressIndicator(
+            LinearWavyProgressIndicator(
                 progress = { progress },
-                modifier = Modifier.fillMaxWidth().height(2.dp),
+                modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant
             )
@@ -102,12 +98,12 @@ fun MiniPlayer(
                 }
                 IconButton(onClick = onToggle, modifier = Modifier.size(FusionDimens.touchTarget)) {
                     Icon(
-                        imageVector = if (snapshot.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                        imageVector = if (snapshot.playing) FusionIcons.Pause else FusionIcons.PlayArrow,
                         contentDescription = if (snapshot.playing) "暂停" else "播放"
                     )
                 }
                 IconButton(onClick = onNext, modifier = Modifier.size(FusionDimens.touchTarget)) {
-                    Icon(Icons.Outlined.SkipNext, contentDescription = "下一首")
+                    Icon(FusionIcons.SkipNext, contentDescription = "下一首")
                 }
             }
         }

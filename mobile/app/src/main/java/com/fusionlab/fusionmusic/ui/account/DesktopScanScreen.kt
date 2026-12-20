@@ -20,11 +20,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +56,7 @@ import com.fusionlab.fusionmusic.ui.components.FusionDetailScaffold
 import com.fusionlab.fusionmusic.ui.components.FusionEmptyState
 import com.fusionlab.fusionmusic.ui.components.FusionPageSurface
 import kotlinx.coroutines.launch
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 /**
  * 扫描电脑端生成的一次性二维码，把桌面登录态接到手机上。
@@ -196,7 +195,7 @@ fun DesktopScanScreen(
                     FusionEmptyState(
                         title = "需要相机权限",
                         message = "扫描电脑上显示的登录二维码需要访问相机。App 不保存相机画面，也不会把画面上传。",
-                        icon = Icons.Outlined.CameraAlt,
+                        icon = FusionIcons.CameraAlt,
                         action = {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Button(onClick = {
@@ -250,7 +249,7 @@ fun DesktopScanScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    CircularProgressIndicator(color = Color.White)
+                                    CircularWavyProgressIndicator(color = Color.White)
                                     Text(
                                         text = "正在验证…",
                                         color = Color.White,

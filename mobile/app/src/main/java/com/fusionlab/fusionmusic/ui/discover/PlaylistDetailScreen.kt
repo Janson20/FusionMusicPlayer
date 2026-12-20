@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,6 +53,7 @@ import com.fusionlab.fusionmusic.ui.components.TrackRow
 import com.fusionlab.fusionmusic.ui.download.BatchDownloadButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 @Composable
 fun PlaylistDetailScreen(
@@ -151,7 +149,7 @@ fun PlaylistDetailScreen(
                     meta == null && tracks.isEmpty() -> FusionEmptyState(
                         title = "没有找到这个歌单",
                         message = "它可能已被删除，或者当前账号没有访问权限。",
-                        icon = Icons.AutoMirrored.Outlined.PlaylistPlay
+                        icon = FusionIcons.PlaylistPlay
                     )
                     else -> {
                         val info = meta
@@ -264,7 +262,7 @@ private fun PlaylistHero(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Button(onClick = onPlayAll, enabled = tracks.isNotEmpty()) {
-                    androidx.compose.material3.Icon(Icons.Outlined.PlayArrow, contentDescription = null)
+                    androidx.compose.material3.Icon(FusionIcons.PlayArrow, contentDescription = null)
                     Text("播放全部")
                 }
                 batchDownload()

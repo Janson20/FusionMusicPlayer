@@ -21,21 +21,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -62,6 +57,7 @@ import com.fusionlab.fusionmusic.core.image.CoverImages
 import com.fusionlab.fusionmusic.ui.theme.FusionDimens
 import com.fusionlab.fusionmusic.ui.theme.LocalFusionChrome
 import com.fusionlab.fusionmusic.ui.theme.withAlphaSafely
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 val LocalOpenSettings = staticCompositionLocalOf<() -> Unit> { {} }
 
@@ -91,7 +87,7 @@ fun FusionScreenHeader(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineLarge,
+                style = MaterialTheme.typography.headlineLargeEmphasized,
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.semantics { heading() }
             )
@@ -109,7 +105,7 @@ fun FusionScreenHeader(
         ) {
             actions()
             IconButton(onClick = LocalOpenSettings.current) {
-                Icon(Icons.Outlined.Settings, contentDescription = "设置")
+                Icon(FusionIcons.Settings, contentDescription = "设置")
             }
         }
     }
@@ -137,7 +133,7 @@ fun FusionDetailScaffold(
             WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
         ),
         topBar = {
-            TopAppBar(
+            MediumFlexibleTopAppBar(
                 title = {
                     Text(
                         text = title,
@@ -148,7 +144,7 @@ fun FusionDetailScaffold(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            Icons.AutoMirrored.Outlined.ArrowBack,
+                            FusionIcons.ArrowBack,
                             contentDescription = "返回"
                         )
                     }
@@ -209,7 +205,7 @@ fun FusionSectionHeader(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMediumEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .weight(1f)
@@ -224,7 +220,7 @@ fun FusionEmptyState(
     title: String,
     message: String,
     modifier: Modifier = Modifier,
-    icon: ImageVector = Icons.Outlined.MusicNote,
+    icon: ImageVector = FusionIcons.MusicNote,
     action: (@Composable () -> Unit)? = null
 ) {
     Column(
@@ -247,7 +243,7 @@ fun FusionEmptyState(
         Spacer(modifier = Modifier.size(18.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMediumEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center
         )
@@ -286,7 +282,7 @@ fun FusionErrorState(
         if (onRetry != null) {
             Spacer(modifier = Modifier.size(12.dp))
             androidx.compose.material3.TextButton(onClick = onRetry) {
-                Icon(Icons.Outlined.Refresh, contentDescription = null)
+                Icon(FusionIcons.Refresh, contentDescription = null)
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("重试")
             }
@@ -295,6 +291,7 @@ fun FusionErrorState(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 fun FusionLoadingState(
     modifier: Modifier = Modifier,
     message: String = "正在加载…"
@@ -305,7 +302,7 @@ fun FusionLoadingState(
             .padding(vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        CircularProgressIndicator(strokeWidth = 3.dp)
+        LoadingIndicator()
         Spacer(modifier = Modifier.size(14.dp))
         Text(
             text = message,
@@ -346,7 +343,7 @@ fun FusionCover(
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = Icons.Outlined.MusicNote,
+            imageVector = FusionIcons.MusicNote,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.55f),
             modifier = Modifier.size(24.dp)
@@ -370,10 +367,14 @@ fun FusionSelectionBar(
     actions: @Composable RowScope.() -> Unit
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 3.dp
+        tonalElevation = 0.dp,
+        shadowElevation = 2.dp
     ) {
         Row(
             modifier = Modifier
@@ -383,7 +384,7 @@ fun FusionSelectionBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onClear) {
-                Icon(Icons.Outlined.Close, contentDescription = "取消选择")
+                Icon(FusionIcons.Close, contentDescription = "取消选择")
             }
             Text(
                 text = "已选 " + count + " 首",

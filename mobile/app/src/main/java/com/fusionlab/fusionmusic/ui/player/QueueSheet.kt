@@ -15,13 +15,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Checklist
-import androidx.compose.material.icons.outlined.ClearAll
-import androidx.compose.material.icons.automirrored.outlined.QueueMusic
-import androidx.compose.material.icons.outlined.Repeat
-import androidx.compose.material.icons.outlined.RepeatOne
-import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Checkbox
@@ -33,7 +26,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -56,6 +50,7 @@ import com.fusionlab.fusionmusic.ui.components.FusionEmptyState
 import com.fusionlab.fusionmusic.core.image.PreloadCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
 import kotlin.math.roundToInt
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,7 +60,10 @@ fun QueueSheet(
 ) {
     val snapshot by container.playbackRepository.snapshot.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
     var dragUid by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -129,9 +127,9 @@ fun QueueSheet(
                 FilledTonalIconButton(onClick = { container.playbackRepository.cycleMode() }) {
                     Icon(
                         imageVector = when (snapshot.mode) {
-                            PlayMode.SHUFFLE -> Icons.Outlined.Shuffle
-                            PlayMode.LOOP_SINGLE -> Icons.Outlined.RepeatOne
-                            else -> Icons.Outlined.Repeat
+                            PlayMode.SHUFFLE -> FusionIcons.Shuffle
+                            PlayMode.LOOP_SINGLE -> FusionIcons.RepeatOne
+                            else -> FusionIcons.Repeat
                         },
                         contentDescription = snapshot.mode.label
                     )
@@ -144,7 +142,7 @@ fun QueueSheet(
                     enabled = snapshot.queue.isNotEmpty()
                 ) {
                     Icon(
-                        Icons.Outlined.Checklist,
+                        FusionIcons.Checklist,
                         contentDescription = if (selectionMode) "退出多选" else "多选",
                         tint = if (selectionMode) {
                             MaterialTheme.colorScheme.primary
@@ -157,7 +155,7 @@ fun QueueSheet(
                     onClick = { confirmClear = true },
                     enabled = snapshot.queue.isNotEmpty()
                 ) {
-                    Icon(Icons.Outlined.ClearAll, contentDescription = "清空队列")
+                    Icon(FusionIcons.ClearAll, contentDescription = "清空队列")
                 }
             }
 
@@ -221,7 +219,7 @@ fun QueueSheet(
                 FusionEmptyState(
                     title = "播放队列是空的",
                     message = "从歌曲菜单选择「下一首播放」或「添加到队列」即可开始。",
-                    icon = Icons.AutoMirrored.Outlined.QueueMusic
+                    icon = FusionIcons.QueueMusic
                 )
             } else {
                 LazyColumn(

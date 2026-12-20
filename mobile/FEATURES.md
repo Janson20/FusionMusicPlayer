@@ -5,10 +5,16 @@
 
 ## 界面与导航
 
-* **Material 3**：完整明暗色板与 6 套强调色（与桌面端同一组预设），大标题顶栏、
-  分组设置卡片、可拖动排序的队列底部弹层。
+* **Material 3 Expressive**：Compose BOM 2026.12.00 / Material 3 1.5.0，
+  完整明暗色板与 6 套强调色（含 Fidelity 生成的固定色调角色），Expressive 动效、
+  圆角形状尺度与 Emphasized 字阶；大标题顶栏、分组设置卡片、可拖动排序的队列底部弹层。
+* **Material Symbols Rounded**：全部界面图标统一使用同一套 24dp 线性图标，
+  选中态使用 fill 1 变体；不再依赖已停止更新的 `material-icons-extended`。
+* **Expressive 组件**：底部 `ShortNavigationBar`、宽屏 `WideNavigationRail`、
+  `MediumFlexibleTopAppBar`、`ButtonGroup`、`IconToggleButton` 形状变形、
+  `LoadingIndicator`、波浪进度指示器与圆角 tonal 搜索框。
 * 顶部导航 5 个入口：**发现 / 漫游 / 搜索 / 我的 / 下载**；宽度达到 720dp 时
-  自动从底部导航栏切换为左侧 NavigationRail，横屏 / 平板不会把导航拉成一条。
+  自动从底部 `ShortNavigationBar` 切换为左侧 `WideNavigationRail`，横屏 / 平板不会把导航拉成一条。
 * 本地音乐并入「我的」页面，不再单独占一个导航位。
 * 播放页三态：**封面 / 歌词 / 百科**，顶部标签直接切换，手机布局下轻点封面进入歌词；
   宽度达到 840dp 时封面固定在左栏、歌词或百科在右栏。
@@ -179,7 +185,7 @@
 
 ## 设置
 
-设置页为 Material 3 分组卡片，共 13 组：
+设置页为 Material 3 Expressive 分组卡片，共 13 组：
 
 | 分组 | 内容 |
 |---|---|
@@ -254,7 +260,7 @@ files/data/logs/fusion.log            （滚动 fusion.1~3.log）
 - 下载：SAF 选择器、MediaStore 写入、后台暂停 / 续传、标签 / 封面 / 歌词写入。
 - 本地音乐：SAF 扫描、jaudiotagger 读取、在线匹配耗时。
 - 音量均衡：MediaCodec 解码与 `GainProcessor` 的实际听感。
-- Material 3 改版：横屏、平板双栏、字体放大、相机取景的视觉验收。
+- Material 3 Expressive 改版：横屏、平板双栏、字体放大、相机取景的视觉验收。
 - 近期新增：倍速、睡眠定时、歌词换源与校准、下载续传、队列多选、
   歌单导入导出、数据包、音源体检与「未匹配」占位曲目。
 - 封面预加载、页面内存缓存与播放进度隔离：滚动帧率、返回页面是否仍触发网络请求、
@@ -293,4 +299,3 @@ files/data/logs/fusion.log            （滚动 fusion.1~3.log）
   URI，下载完成后缓存供后续使用。
 * 桌面歌词浮窗、系统托盘、Win32 启动画面与全局热键不适用于 Android；
   对应能力由媒体通知 / MediaSession 承担。
-

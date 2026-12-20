@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -51,6 +49,7 @@ import com.fusionlab.fusionmusic.playback.PlaybackService
 import com.fusionlab.fusionmusic.ui.components.FusionDetailScaffold
 import com.fusionlab.fusionmusic.ui.components.FusionPageSurface
 import kotlinx.coroutines.launch
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 @Composable
 fun SettingsScreen(
@@ -116,7 +115,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.primaryContainer
                             ) {
                                 Icon(
-                                    Icons.Outlined.AccountCircle,
+                                    FusionIcons.AccountCircle,
                                     contentDescription = null,
                                     modifier = Modifier.padding(12.dp).size(30.dp),
                                     tint = MaterialTheme.colorScheme.onPrimaryContainer

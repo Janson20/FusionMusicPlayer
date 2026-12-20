@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +47,7 @@ import com.fusionlab.fusionmusic.ui.download.BatchDownloadButton
 import com.fusionlab.fusionmusic.ui.navigation.LocalCatalogNavigator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 @Composable
 fun AlbumScreen(
@@ -208,7 +207,7 @@ private fun AlbumHero(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Button(onClick = onPlayAll, enabled = tracks.isNotEmpty()) {
-                    Icon(Icons.Outlined.PlayArrow, contentDescription = null)
+                    Icon(FusionIcons.PlayArrow, contentDescription = null)
                     Text("播放全部")
                 }
                 batchDownload()

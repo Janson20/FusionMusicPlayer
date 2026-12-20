@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -38,6 +36,7 @@ import com.fusionlab.fusionmusic.core.image.PreloadTrackCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 @Composable
 fun RoamScreen(container: AppContainer) {
@@ -82,7 +81,7 @@ fun RoamScreen(container: AppContainer) {
             subtitle = "沿着一条陌生的听歌线索走一小段",
             actions = {
                 IconButton(onClick = { reloadToken += 1 }) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = "换一批")
+                    Icon(FusionIcons.Refresh, contentDescription = "换一批")
                 }
             }
         )

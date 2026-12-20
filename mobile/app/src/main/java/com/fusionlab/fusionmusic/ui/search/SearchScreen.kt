@@ -17,9 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +52,7 @@ import com.fusionlab.fusionmusic.ui.components.FusionSelectionBar
 import com.fusionlab.fusionmusic.core.image.PreloadCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
 import com.fusionlab.fusionmusic.ui.download.BatchDownloadButton
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 @Composable
 fun SearchScreen(container: AppContainer) {
@@ -268,29 +266,24 @@ private fun SearchField(
         onValueChange = onQueryChange,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
         singleLine = true,
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = OutlinedTextFieldDefaults.roundedShape,
         placeholder = { Text("搜索歌曲、歌手、专辑") },
         leadingIcon = {
-            Icon(Icons.Outlined.Search, contentDescription = null)
+            Icon(FusionIcons.Search, contentDescription = null)
         },
         trailingIcon = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (query.isNotBlank()) {
                     IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Outlined.Close, contentDescription = "清空搜索")
+                        Icon(FusionIcons.Close, contentDescription = "清空搜索")
                     }
                 }
                 IconButton(onClick = onSearch) {
-                    Icon(Icons.Outlined.Search, contentDescription = "搜索")
+                    Icon(FusionIcons.Search, contentDescription = "搜索")
                 }
             }
         },
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-        ),
+        colors = OutlinedTextFieldDefaults.tonalColors(),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSearch() })
     )

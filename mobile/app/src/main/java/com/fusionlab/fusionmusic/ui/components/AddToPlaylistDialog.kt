@@ -1,15 +1,12 @@
 package com.fusionlab.fusionmusic.ui.components
 
 import android.widget.Toast
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -19,7 +16,8 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -28,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.fusionlab.fusionmusic.AppContainer
 import com.fusionlab.fusionmusic.core.model.Track
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,7 +37,10 @@ fun AddToPlaylistDialog(
 ) {
     val context = LocalContext.current
     val playlists = remember(tracks) { container.library.userPlaylists() }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -76,27 +78,25 @@ fun AddToPlaylistDialog(
                 ) {
                 playlists.forEach { playlist ->
                     ListItem(
-                        headlineContent = { Text(playlist.name) },
+                        onClick = {
+                            var added = 0
+                            for (track in tracks) {
+                                if (container.library.addToPlaylist(playlist.id, track)) added++
+                            }
+                            Toast.makeText(
+                                context,
+                                "已加入 " + playlist.name + "（" + added + " 首）",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            onDismiss()
+                        },
                         supportingContent = { Text(playlist.count.toString() + " 首 · 点击加入") },
                         leadingContent = {
-                            Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, contentDescription = null)
+                            Icon(FusionIcons.PlaylistAdd, contentDescription = null)
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                var added = 0
-                                for (track in tracks) {
-                                    if (container.library.addToPlaylist(playlist.id, track)) added++
-                                }
-                                Toast.makeText(
-                                    context,
-                                    "已加入 " + playlist.name + "（" + added + " 首）",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                onDismiss()
-                            }
-                            .padding(horizontal = 8.dp)
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        content = { Text(playlist.name) }
                     )
                 }
                 }

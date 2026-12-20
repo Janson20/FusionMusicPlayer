@@ -1,7 +1,6 @@
 package com.fusionlab.fusionmusic.ui.library
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,16 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -64,6 +53,7 @@ import com.fusionlab.fusionmusic.ui.download.BatchDownloadButton
 import com.fusionlab.fusionmusic.ui.local.LocalLibraryTab
 import com.fusionlab.fusionmusic.ui.theme.LocalFusionChrome
 import com.fusionlab.fusionmusic.ui.theme.withAlphaSafely
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 private const val TAB_FAVORITES = 0
 private const val TAB_HISTORY = 1
@@ -164,7 +154,7 @@ fun LibraryScreen(container: AppContainer) {
             actions = {
                 if (tab == TAB_PLAYLISTS) {
                     IconButton(onClick = { newPlaylistDialog = true }) {
-                        Icon(Icons.Outlined.Add, contentDescription = "新建歌单")
+                        Icon(FusionIcons.Add, contentDescription = "新建歌单")
                     }
                 }
             }
@@ -192,7 +182,7 @@ fun LibraryScreen(container: AppContainer) {
                         tracks = favorites,
                         emptyTitle = "还没有收藏的歌曲",
                         emptyMessage = "在歌曲菜单或播放页点收藏，喜欢的歌会出现在这里。",
-                        emptyIcon = Icons.Outlined.FavoriteBorder,
+                        emptyIcon = FusionIcons.Favorite,
                         playlistId = LibraryStore.FAVORITES_ID
                     )
                     TAB_HISTORY -> LibraryTrackList(
@@ -200,7 +190,7 @@ fun LibraryScreen(container: AppContainer) {
                         tracks = history,
                         emptyTitle = "还没有播放记录",
                         emptyMessage = "开始播放后，最近听过的歌曲会按时间出现在这里。",
-                        emptyIcon = Icons.Outlined.History
+                        emptyIcon = FusionIcons.History
                     )
                     TAB_PLAYLISTS -> PlaylistList(
                         container = container,
@@ -234,12 +224,12 @@ private fun PlaylistList(
             FusionEmptyState(
                 title = "还没有自建歌单",
                 message = "把喜欢的歌曲收进一个歌单，之后可以按场景播放。",
-                icon = Icons.Outlined.LibraryMusic
+                icon = FusionIcons.LibraryMusic
             )
             ExtendedFloatingActionButton(
                 onClick = onCreate,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
-                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                icon = { Icon(FusionIcons.Add, contentDescription = null) },
                 text = { Text("新建歌单") }
             )
         }
@@ -253,7 +243,7 @@ private fun PlaylistList(
         ) {
             items(playlists, key = { it.id }) { playlist ->
                 ListItem(
-                    headlineContent = { Text(playlist.name) },
+                    onClick = { onOpen(playlist) },
                     supportingContent = { Text(playlist.count.toString() + " 首") },
                     leadingContent = {
                         Surface(
@@ -261,7 +251,7 @@ private fun PlaylistList(
                             color = MaterialTheme.colorScheme.secondaryContainer
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Outlined.PlaylistPlay,
+                                FusionIcons.PlaylistPlay,
                                 contentDescription = null,
                                 modifier = Modifier.padding(10.dp).size(22.dp)
                             )
@@ -270,7 +260,7 @@ private fun PlaylistList(
                     trailingContent = {
                         Box {
                             IconButton(onClick = { menuFor = playlist.id }) {
-                                Icon(Icons.Outlined.MoreVert, contentDescription = "歌单操作")
+                                Icon(FusionIcons.MoreVert, contentDescription = "歌单操作")
                             }
                             DropdownMenu(
                                 expanded = menuFor == playlist.id,
@@ -310,17 +300,15 @@ private fun PlaylistList(
                     colors = ListItemDefaults.colors(
                         containerColor = Color.Transparent
                     ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpen(playlist) }
-                        .padding(horizontal = 6.dp)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                    content = { Text(playlist.name) }
                 )
             }
         }
         ExtendedFloatingActionButton(
             onClick = onCreate,
             modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
-            icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+            icon = { Icon(FusionIcons.Add, contentDescription = null) },
             text = { Text("新建歌单") }
         )
     }
@@ -345,7 +333,7 @@ private fun PlaylistDetail(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
+                Icon(FusionIcons.ArrowBack, contentDescription = "返回")
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -360,7 +348,7 @@ private fun PlaylistDetail(
                 )
             }
             IconButton(onClick = { onDelete(playlist) }) {
-                Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除歌单")
+                Icon(FusionIcons.Delete, contentDescription = "删除歌单")
             }
         }
         }
@@ -375,7 +363,7 @@ private fun PlaylistDetail(
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
                         Icon(
-                            Icons.AutoMirrored.Outlined.PlaylistPlay,
+                            FusionIcons.PlaylistPlay,
                             contentDescription = null,
                             modifier = Modifier.padding(20.dp).size(34.dp)
                         )
@@ -406,7 +394,7 @@ private fun PlaylistDetail(
                         },
                         enabled = tracks.isNotEmpty()
                     ) {
-                        Icon(Icons.Outlined.PlayArrow, contentDescription = null)
+                        Icon(FusionIcons.PlayArrow, contentDescription = null)
                         Text("播放全部")
                     }
                     BatchDownloadButton(container, tracks)
@@ -417,7 +405,7 @@ private fun PlaylistDetail(
                         tracks = tracks,
                         emptyTitle = "歌单是空的",
                         emptyMessage = "在歌曲的更多菜单里选择加入歌单，就能把歌曲放进来。",
-                        emptyIcon = Icons.AutoMirrored.Outlined.PlaylistPlay,
+                        emptyIcon = FusionIcons.PlaylistPlay,
                         playlistId = playlist.id
                     )
                 }

@@ -8,34 +8,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.FastForward
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.automirrored.outlined.QueueMusic
-import androidx.compose.material.icons.outlined.Repeat
-import androidx.compose.material.icons.outlined.RepeatOne
-import androidx.compose.material.icons.outlined.FastRewind
-import androidx.compose.material.icons.outlined.Shuffle
-import androidx.compose.material.icons.outlined.SkipNext
-import androidx.compose.material.icons.outlined.SkipPrevious
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.automirrored.outlined.VolumeOff
-import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +38,7 @@ import com.fusionlab.fusionmusic.core.model.PlayMode
 import com.fusionlab.fusionmusic.playback.PlaybackController
 import com.fusionlab.fusionmusic.playback.PlaybackRepository
 import com.fusionlab.fusionmusic.playback.PlaybackSnapshot
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 @Composable
 internal fun PlayerTopBar(
@@ -64,7 +53,7 @@ internal fun PlayerTopBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
+            Icon(FusionIcons.ArrowBack, contentDescription = "返回")
         }
         Text(
             text = "正在播放",
@@ -74,12 +63,12 @@ internal fun PlayerTopBar(
         if (hasTrack) {
             IconButton(onClick = onMute) {
                 Icon(
-                    imageVector = if (muted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
+                    imageVector = if (muted) FusionIcons.VolumeOff else FusionIcons.VolumeUp,
                     contentDescription = if (muted) "取消静音" else "静音"
                 )
             }
             IconButton(onClick = onQueue) {
-                Icon(Icons.AutoMirrored.Outlined.QueueMusic, contentDescription = "播放队列")
+                Icon(FusionIcons.QueueMusic, contentDescription = "播放队列")
             }
         }
     }
@@ -104,9 +93,14 @@ internal fun PlayerControls(
 ) {
     val context = LocalContext.current
     var optionsOpen by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
     val optionsActive = snapshot.sleepMode != PlaybackRepository.SLEEP_OFF ||
         kotlin.math.abs(snapshot.rate - 1.0f) > 0.01f
+    val durationRange = 0f..(snapshot.durationMs.coerceAtLeast(1L).toFloat())
+    val sliderState = remember(snapshot.durationMs) {
+        SliderState(value = sliderValue, trackRange = durationRange)
+    }
+    sliderState.value = sliderValue
 
     Column(
         modifier = Modifier
@@ -115,17 +109,16 @@ internal fun PlayerControls(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onSeekBack, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Outlined.FastRewind, contentDescription = "后退 " + seekStepSeconds + " 秒")
+                Icon(FusionIcons.FastRewind, contentDescription = "后退 " + seekStepSeconds + " 秒")
             }
             Slider(
-                value = sliderValue,
+                state = sliderState,
                 onValueChange = onSliderChange,
                 onValueChangeFinished = onSliderFinished,
-                valueRange = 0f..(snapshot.durationMs.coerceAtLeast(1L).toFloat()),
                 modifier = Modifier.weight(1f)
             )
             IconButton(onClick = onSeekForward, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Outlined.FastForward, contentDescription = "前进 " + seekStepSeconds + " 秒")
+                Icon(FusionIcons.FastForward, contentDescription = "前进 " + seekStepSeconds + " 秒")
             }
         }
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
@@ -151,9 +144,9 @@ internal fun PlayerControls(
             IconButton(onClick = onCycleMode, modifier = Modifier.size(52.dp)) {
                 Icon(
                     imageVector = when (snapshot.mode) {
-                        PlayMode.SHUFFLE -> Icons.Outlined.Shuffle
-                        PlayMode.LOOP_SINGLE -> Icons.Outlined.RepeatOne
-                        else -> Icons.Outlined.Repeat
+                        PlayMode.SHUFFLE -> FusionIcons.Shuffle
+                        PlayMode.LOOP_SINGLE -> FusionIcons.RepeatOne
+                        else -> FusionIcons.Repeat
                     },
                     contentDescription = snapshot.mode.label,
                     tint = if (snapshot.mode == PlayMode.ORDER) {
@@ -165,31 +158,37 @@ internal fun PlayerControls(
             }
             IconButton(onClick = onPrevious, modifier = Modifier.size(52.dp)) {
                 Icon(
-                    Icons.Outlined.SkipPrevious,
+                    FusionIcons.SkipPrevious,
                     contentDescription = "上一首",
                     modifier = Modifier.size(30.dp)
                 )
             }
             FilledIconButton(
                 onClick = onToggle,
+                shapes = IconButtonDefaults.shapes(),
                 modifier = Modifier.size(64.dp)
             ) {
                 Icon(
-                    imageVector = if (snapshot.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                    imageVector = if (snapshot.playing) FusionIcons.Pause else FusionIcons.PlayArrow,
                     contentDescription = if (snapshot.playing) "暂停" else "播放",
                     modifier = Modifier.size(36.dp)
                 )
             }
             IconButton(onClick = onNext, modifier = Modifier.size(52.dp)) {
                 Icon(
-                    Icons.Outlined.SkipNext,
+                    FusionIcons.SkipNext,
                     contentDescription = "下一首",
                     modifier = Modifier.size(30.dp)
                 )
             }
-            IconButton(onClick = onFavorite, modifier = Modifier.size(52.dp)) {
+            IconToggleButton(
+                checked = favorite,
+                onCheckedChange = { onFavorite() },
+                shapes = IconButtonDefaults.toggleableShapes(),
+                modifier = Modifier.size(52.dp)
+            ) {
                 Icon(
-                    imageVector = if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                    imageVector = if (favorite) FusionIcons.FavoriteFill else FusionIcons.Favorite,
                     contentDescription = if (favorite) "取消收藏" else "收藏",
                     tint = if (favorite) {
                         MaterialTheme.colorScheme.primary
@@ -200,7 +199,7 @@ internal fun PlayerControls(
             }
             IconButton(onClick = { optionsOpen = true }, modifier = Modifier.size(52.dp)) {
                 Icon(
-                    Icons.Outlined.Tune,
+                    FusionIcons.Tune,
                     contentDescription = "播放选项：倍速与睡眠定时",
                     tint = if (optionsActive) {
                         MaterialTheme.colorScheme.primary
@@ -251,15 +250,23 @@ private fun PlaybackOptions(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 16.dp)
         )
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ButtonGroup(
+            overflowIndicator = { menuState ->
+                FilledIconButton(
+                    onClick = {
+                        if (menuState.isShowing) menuState.dismiss() else menuState.show()
+                    }
+                ) {
+                    Icon(FusionIcons.MoreVert, contentDescription = "更多倍速")
+                }
+            },
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
         ) {
             listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { value ->
-                FilterChip(
-                    selected = kotlin.math.abs(snapshot.rate - value) < 0.01f,
-                    onClick = { onRate(value) },
-                    label = { Text(formatRate(value)) }
+                toggleableItem(
+                    checked = kotlin.math.abs(snapshot.rate - value) < 0.01f,
+                    label = formatRate(value),
+                    onCheckedChange = { onRate(value) }
                 )
             }
         }

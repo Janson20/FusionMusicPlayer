@@ -20,12 +20,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -41,7 +40,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.fusionlab.fusionmusic.AppContainer
@@ -49,6 +50,7 @@ import com.fusionlab.fusionmusic.ui.components.FusionDetailScaffold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 private const val LOGIN_URL = "https://music.163.com/login?targetUrl=/"
 private const val COOKIE_URL = "https://music.163.com/"
@@ -194,7 +196,7 @@ fun WebLoginScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (loading || submitting) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                     Text(
                         text = when {
@@ -222,14 +224,15 @@ fun WebLoginScreen(
                             enabled = !submitting
                         ) {
                             if (submitting) {
-                                CircularProgressIndicator(
+                                CircularWavyProgressIndicator(
                                     modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp
+                                    color = LocalContentColor.current,
+                                    stroke = Stroke(width = with(LocalDensity.current) { 2.dp.toPx() })
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                             } else {
                                 Icon(
-                                    Icons.Outlined.OpenInBrowser,
+                                    FusionIcons.OpenInBrowser,
                                     contentDescription = null,
                                     modifier = Modifier.padding(end = 8.dp)
                                 )

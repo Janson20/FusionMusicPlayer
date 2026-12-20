@@ -14,15 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.DeleteSweep
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -30,7 +21,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
@@ -62,6 +53,7 @@ import com.fusionlab.fusionmusic.core.image.PreloadCovers
 import com.fusionlab.fusionmusic.ui.components.FusionPageSurface
 import com.fusionlab.fusionmusic.ui.components.FusionScreenHeader
 import java.io.File
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 private const val FILTER_ALL = 0
 private const val FILTER_RUNNING = 1
@@ -95,13 +87,13 @@ fun DownloadsScreen(container: AppContainer) {
                     onClick = { repository.pauseAll() },
                     enabled = tasks.any { it.running }
                 ) {
-                    Icon(Icons.Outlined.Pause, contentDescription = "全部暂停")
+                    Icon(FusionIcons.Pause, contentDescription = "全部暂停")
                 }
                 IconButton(
                     onClick = { repository.clearFinished() },
                     enabled = tasks.any { it.status == DownloadTask.STATUS_DONE }
                 ) {
-                    Icon(Icons.Outlined.DeleteSweep, contentDescription = "清空已完成")
+                    Icon(FusionIcons.DeleteSweep, contentDescription = "清空已完成")
                 }
             }
         )
@@ -136,7 +128,7 @@ fun DownloadsScreen(container: AppContainer) {
                             } else {
                                 "切换到「全部」查看其他下载任务。"
                             },
-                            icon = Icons.Outlined.Download
+                            icon = FusionIcons.Download
                         )
                     } else {
                         LazyColumn(
@@ -212,27 +204,27 @@ private fun DownloadCard(
                 }
                 when {
                     task.running -> TextButton(onClick = onPause) {
-                        Icon(Icons.Outlined.Pause, contentDescription = null)
+                        Icon(FusionIcons.Pause, contentDescription = null)
                         Text("暂停")
                     }
                     task.paused -> FilledTonalButton(onClick = onResume) {
-                        Icon(Icons.Outlined.PlayArrow, contentDescription = null)
+                        Icon(FusionIcons.PlayArrow, contentDescription = null)
                         Text("继续")
                     }
                     task.status == DownloadTask.STATUS_DONE -> {
                         FilledTonalButton(onClick = onPlay) {
-                            Icon(Icons.Outlined.PlayArrow, contentDescription = null)
+                            Icon(FusionIcons.PlayArrow, contentDescription = null)
                             Text("播放")
                         }
                     }
                     else -> TextButton(onClick = onRetry) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = null)
+                        Icon(FusionIcons.Refresh, contentDescription = null)
                         Text("重试")
                     }
                 }
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Outlined.MoreVert, contentDescription = "更多操作")
+                        Icon(FusionIcons.MoreVert, contentDescription = "更多操作")
                     }
                     DropdownMenu(
                         expanded = menuOpen,
@@ -242,7 +234,7 @@ private fun DownloadCard(
                             DropdownMenuItem(
                                 text = { Text("取消下载") },
                                 leadingIcon = {
-                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = null)
+                                    Icon(FusionIcons.Delete, contentDescription = null)
                                 },
                                 onClick = {
                                     menuOpen = false
@@ -254,7 +246,7 @@ private fun DownloadCard(
                             DropdownMenuItem(
                                 text = { Text("继续下载") },
                                 leadingIcon = {
-                                    Icon(Icons.Outlined.PlayArrow, contentDescription = null)
+                                    Icon(FusionIcons.PlayArrow, contentDescription = null)
                                 },
                                 onClick = {
                                     menuOpen = false
@@ -266,7 +258,7 @@ private fun DownloadCard(
                             DropdownMenuItem(
                                 text = { Text("用其他应用打开") },
                                 leadingIcon = {
-                                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null)
+                                    Icon(FusionIcons.OpenInNew, contentDescription = null)
                                 },
                                 onClick = {
                                     menuOpen = false
@@ -277,7 +269,7 @@ private fun DownloadCard(
                         DropdownMenuItem(
                             text = { Text("移除任务") },
                             leadingIcon = {
-                                Icon(Icons.Outlined.DeleteOutline, contentDescription = null)
+                                Icon(FusionIcons.Delete, contentDescription = null)
                             },
                             onClick = {
                                 menuOpen = false
@@ -293,7 +285,7 @@ private fun DownloadCard(
                 } else {
                     0f
                 }
-                LinearProgressIndicator(
+                LinearWavyProgressIndicator(
                     progress = { progress },
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                     trackColor = MaterialTheme.colorScheme.surfaceVariant

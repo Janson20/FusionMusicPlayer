@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +31,7 @@ import com.fusionlab.fusionmusic.core.image.PreloadTrackCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
 import com.fusionlab.fusionmusic.ui.download.BatchDownloadButton
 import kotlinx.coroutines.launch
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 @Composable
 internal fun LibraryTrackList(
@@ -41,7 +39,7 @@ internal fun LibraryTrackList(
     tracks: List<Track>,
     emptyTitle: String,
     emptyMessage: String,
-    emptyIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Outlined.FavoriteBorder,
+    emptyIcon: androidx.compose.ui.graphics.vector.ImageVector = FusionIcons.Favorite,
     /** 曲目所属歌单：只有知道写回哪里，才能对「未匹配」占位曲目重新匹配。 */
     playlistId: String? = null
 ) {

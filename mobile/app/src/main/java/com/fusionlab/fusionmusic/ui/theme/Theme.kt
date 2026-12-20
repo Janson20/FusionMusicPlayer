@@ -1,7 +1,8 @@
 package com.fusionlab.fusionmusic.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -15,8 +16,9 @@ fun FusionTheme(
 ) {
     val scheme = remember(accent, darkTheme) { fusionColorScheme(accent, darkTheme) }
     CompositionLocalProvider(LocalFusionAccent provides accent) {
-        MaterialTheme(
+        MaterialExpressiveTheme(
             colorScheme = scheme,
+            motionScheme = MotionScheme.expressive(),
             typography = FusionTypography,
             shapes = FusionShapes,
             content = content

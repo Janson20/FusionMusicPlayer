@@ -23,11 +23,11 @@
 <p align="center">
   <a href="https://github.com/Janson20/FusionMusicPlayer/releases/latest"><img src="https://img.shields.io/github/v/release/Janson20/FusionMusicPlayer?label=release" alt="最新版本" /></a>
   <a href="#构建"><img src="https://img.shields.io/badge/Android-8.0%2B-3ddc84" alt="Android 8.0 起（API 26）" /></a>
-  <a href="https://kotlinlang.org"><img src="https://img.shields.io/badge/Kotlin-2.2.21-7f52ff" alt="Kotlin 2.2.21" /></a>
+  <a href="https://kotlinlang.org"><img src="https://img.shields.io/badge/Kotlin-2.5.0-7f52ff" alt="Kotlin 2.5.0" /></a>
   <a href="../LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-4d7cfe" alt="许可证 GPL-3.0-only" /></a>
 </p>
 
-客户端不是桌面端的壳：界面是 Compose 原生的 Material 3（WebView 只用于网易云官方网页登录），播放由 Media3 的 `PlaybackService` 承担（前台服务 + 媒体通知 + MediaSession），本地音乐走 SAF 目录授权，下载落 MediaStore 或 SAF 目录。数据落在应用私有目录，文件名与桌面端一一对应——桌面导出的歌单和 `.fmpbackup` 数据包可以直接吃进来。
+客户端不是桌面端的壳：界面是 Compose 原生的 Material 3 Expressive（WebView 只用于网易云官方网页登录），使用 Material Symbols Rounded 图标；播放由 Media3 的 `PlaybackService` 承担（前台服务 + 媒体通知 + MediaSession），本地音乐走 SAF 目录授权，下载落 MediaStore 或 SAF 目录。数据落在应用私有目录，文件名与桌面端一一对应——桌面导出的歌单和 `.fmpbackup` 数据包可以直接吃进来。
 
 桌面端还能把登录状态一次性移交给手机：电脑上点「手机扫码」生成一张 180 秒、单次有效的二维码，手机进「网易云账号 → 从电脑扫码」扫一下即可，凭据不经过第三方服务。
 
@@ -51,7 +51,7 @@
 
 | 模块 | 简介 |
 |---|---|
-| [界面](FEATURES.md#界面与导航) | Material 3：底部导航 5 个入口（发现 / 漫游 / 搜索 / 我的 / 下载），宽屏自动切 NavigationRail；三态播放页、可拖动队列弹层、分组设置卡片 |
+| [界面](FEATURES.md#界面与导航) | Material 3 Expressive：底部 ShortNavigationBar 5 个入口（发现 / 漫游 / 搜索 / 我的 / 下载），宽屏自动切 WideNavigationRail；三态播放页、可拖动队列弹层、分组设置卡片 |
 | [播放](FEATURES.md#播放) | Media3 流式播放与前台播放服务、媒体通知、四模式队列、跨源兜底、实际音质上报、会话恢复、倍速与睡眠定时 |
 | [音源与搜索](FEATURES.md#音源与搜索) | 六家音源（B 站默认只参与兜底）、搜索联想与历史、音源优先级与体检、批量下载 |
 | [账号](FEATURES.md#账号与登录) | 网易云扫码 / Cookie / 官方网页 WebView 登录、桌面扫码导入、加密凭据与 Android Keystore |
@@ -71,9 +71,9 @@
 
 ### 环境
 
-需要 JDK 17、Android SDK Platform 36、Build-Tools 36.0.0；Gradle 由 wrapper 提供，不用另装。
+需要 JDK 17、Android SDK Platform 37.1、Build-Tools 36.0.0；Gradle 由 wrapper 提供，不用另装。
 
-依赖与插件版本以 [`gradle/libs.versions.toml`](gradle/libs.versions.toml) 为准。SDK 档位：minSdk 26、targetSdk / compileSdk 36。
+依赖与插件版本以 [`gradle/libs.versions.toml`](gradle/libs.versions.toml) 为准：AGP 9.4.1（built-in Kotlin）、Gradle 9.6.0、Kotlin 2.5.0。SDK 档位：minSdk 26、targetSdk 36、compileSdk 37.1。
 
 ### Debug 构建
 
@@ -173,7 +173,7 @@ App 私有目录下的 `data/` 与桌面端同名同结构：
 
 - 已完成编译与打包：`:app:compileDebugKotlin`、`:app:assembleDebug` 通过。
 - 已完成一轮真机冒烟：冷启动、发现页、播放、上一首 / 下一首与媒体通知。
-- **仍待完整设备回归**：登录（扫码 / 网页 / 桌面扫码）、下载与 SAF、MediaStore 写入、Keystore、音量均衡、Material 3 改版的横屏 / 平板 / 字体放大视觉验收，以及近期新增的倍速、睡眠定时、歌词换源与校准、下载续传、队列多选、歌单与数据包互通。
+- **仍待完整设备回归**：登录（扫码 / 网页 / 桌面扫码）、下载与 SAF、MediaStore 写入、Keystore、音量均衡、Material 3 Expressive 改版的横屏 / 平板 / 字体放大视觉验收，以及近期新增的倍速、睡眠定时、歌词换源与校准、下载续传、队列多选、歌单与数据包互通。
 - 两端数据包 / 歌单文件格式按桌面代码逐字段对齐，但尚未做「桌面导出 → Android 导入」的实机互导验证。
 
 详表见 [FEATURES.md 的「验证状态」](FEATURES.md#验证状态)。

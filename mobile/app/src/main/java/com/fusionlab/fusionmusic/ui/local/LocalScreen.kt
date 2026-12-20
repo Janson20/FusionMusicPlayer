@@ -15,16 +15,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +28,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +45,7 @@ import com.fusionlab.fusionmusic.playback.PlaybackController
 import com.fusionlab.fusionmusic.ui.components.FusionEmptyState
 import com.fusionlab.fusionmusic.core.image.PreloadTrackCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,7 +56,10 @@ fun LocalLibraryTab(container: AppContainer) {
     val context = LocalContext.current
     var folders by remember { mutableStateOf(repository.folders()) }
     var manageOpen by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
     val folderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
@@ -87,7 +88,7 @@ fun LocalLibraryTab(container: AppContainer) {
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = { folderPicker.launch(null) }) {
-                        Icon(Icons.Outlined.Add, contentDescription = "添加文件夹")
+                        Icon(FusionIcons.Add, contentDescription = "添加文件夹")
                     }
                 }
                 if (folders.isEmpty()) {
@@ -100,22 +101,22 @@ fun LocalLibraryTab(container: AppContainer) {
                 } else {
                     folders.forEach { folder ->
                         ListItem(
-                            headlineContent = {
-                                Text(
-                                    folder.substringAfterLast('/').ifBlank { folder },
-                                    maxLines = 1
-                                )
-                            },
                             supportingContent = { Text(folder, maxLines = 1) },
                             trailingContent = {
                                 IconButton(onClick = {
                                     repository.removeFolder(folder)
                                     folders = repository.folders()
                                 }) {
-                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "移除文件夹")
+                                    Icon(FusionIcons.Delete, contentDescription = "移除文件夹")
                                 }
                             },
-                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                            content = {
+                                Text(
+                                    folder.substringAfterLast('/').ifBlank { folder },
+                                    maxLines = 1
+                                )
+                            }
                         )
                     }
                 }
@@ -130,7 +131,7 @@ fun LocalLibraryTab(container: AppContainer) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             FilledTonalButton(onClick = { folderPicker.launch(null) }) {
-                Icon(Icons.Outlined.Add, contentDescription = null)
+                Icon(FusionIcons.Add, contentDescription = null)
                 Text("添加文件夹", modifier = Modifier.padding(start = 6.dp))
             }
             TextButton(onClick = { repository.scan() }) { Text("重新扫描") }
@@ -155,14 +156,14 @@ fun LocalLibraryTab(container: AppContainer) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (state.total > 0) {
-                        LinearProgressIndicator(
+                        LinearWavyProgressIndicator(
                             progress = {
                                 (state.current.toFloat() / state.total.toFloat()).coerceIn(0f, 1f)
                             },
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                         )
                     } else {
-                        LinearProgressIndicator(
+                        LinearWavyProgressIndicator(
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                         )
                     }
@@ -184,10 +185,10 @@ fun LocalLibraryTab(container: AppContainer) {
                 FusionEmptyState(
                     title = "还没有本地音乐",
                     message = "添加一个文件夹，App 会扫描其中的音频并读取标签与内嵌封面。",
-                    icon = Icons.Outlined.FolderOpen,
+                    icon = FusionIcons.FolderOpen,
                     action = {
                         FilledTonalButton(onClick = { folderPicker.launch(null) }) {
-                            Icon(Icons.Outlined.Add, contentDescription = null)
+                            Icon(FusionIcons.Add, contentDescription = null)
                             Text("添加文件夹", modifier = Modifier.padding(start = 6.dp))
                         }
                     }

@@ -15,19 +15,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.fusionlab.fusionmusic.ui.theme.FusionAccentOptions
 import com.fusionlab.fusionmusic.ui.theme.FusionPurple
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 @Composable
 fun SettingsCard(
@@ -121,30 +123,26 @@ fun SettingsSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .toggleable(
-                value = checked,
-                role = Role.Switch,
-                onValueChange = onCheckedChange
-            )
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (subtitle.isNotBlank()) {
+    ListItem(
+        onClick = { onCheckedChange(!checked) },
+        modifier = modifier.fillMaxWidth(),
+        supportingContent = if (subtitle.isNotBlank()) {
+            {
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        } else {
+            null
+        },
+        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        content = {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
         }
-        Switch(checked = checked, onCheckedChange = null)
-    }
+    )
 }
 
 @Composable
@@ -201,11 +199,13 @@ fun SettingsSliderRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        val sliderState = remember(valueRange, steps) {
+            SliderState(value = value, steps = steps, trackRange = valueRange)
+        }
+        sliderState.value = value
         Slider(
-            value = value,
+            state = sliderState,
             onValueChange = onValueChange,
-            valueRange = valueRange,
-            steps = steps,
             modifier = Modifier.padding(horizontal = 12.dp)
         )
     }
@@ -273,7 +273,7 @@ fun SettingsAccentPicker(
                         ) {
                             if (selected) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Check,
+                                    imageVector = FusionIcons.Check,
                                     contentDescription = null,
                                     tint = checkColor,
                                     modifier = Modifier.size(16.dp)

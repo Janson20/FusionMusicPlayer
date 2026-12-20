@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -226,12 +226,12 @@ fun PlaylistTransferHost(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(stage.phase, style = MaterialTheme.typography.bodyMedium)
                     if (stage.total > 0) {
-                        LinearProgressIndicator(
+                        LinearWavyProgressIndicator(
                             progress = { stage.fraction },
                             modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
                         )
                     } else {
-                        LinearProgressIndicator(
+                        LinearWavyProgressIndicator(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
                         )
                     }

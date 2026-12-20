@@ -127,7 +127,7 @@ flowchart TB
 | [漫游](FEATURES.md#漫游) | 私人 FM 持续推荐流，显示推荐理由，队列见底自动续 |
 | [窗口与托盘](FEATURES.md#窗口与托盘) | 关闭行为可配（询问 / 最小化到托盘 / 退出），托盘菜单控制播放 |
 | [自动更新](FEATURES.md#自动更新) | 启动静默检查，下载必须通过 SHA-256，退出后替换并支持回滚 |
-| [Android 客户端](mobile/README.md) | 原生 Kotlin + Compose：Media3 播放、媒体通知、SAF 本地音乐、下载、Material 3 界面 |
+| [Android 客户端](mobile/README.md) | 原生 Kotlin + Compose：Media3 播放、媒体通知、SAF 本地音乐、下载、Material 3 Expressive 界面 |
 
 完整清单（六家音源的支持范围、逐字歌词来源、下载产物开关、已知限制等）见 [FEATURES.md](FEATURES.md)。
 
@@ -262,7 +262,7 @@ flowchart TD
 
 ## Android 客户端
 
-原生 Android 客户端在 [`mobile/`](mobile/README.md)：Kotlin + Jetpack Compose + Media3，数据落在应用私有目录，沿用桌面端同名 JSON schema。已实现六音源搜索、Media3 流式播放、媒体通知、三态播放页（封面 / 歌词 / 百科）、登录、本地音乐、下载、音量均衡、Material 3 界面与自动更新。
+原生 Android 客户端在 [`mobile/`](mobile/README.md)：Kotlin + Jetpack Compose + Media3，数据落在应用私有目录，沿用桌面端同名 JSON schema。已实现六音源搜索、Media3 流式播放、媒体通知、三态播放页（封面 / 歌词 / 百科）、登录、本地音乐、下载、音量均衡、Material 3 Expressive 界面与自动更新。
 
 ```bash
 cd mobile

@@ -3,21 +3,23 @@ package com.fusionlab.fusionmusic.ui.navigation
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.WideNavigationRail
+import androidx.compose.material3.WideNavigationRailDefaults
+import androidx.compose.material3.WideNavigationRailItem
+import androidx.compose.material3.WideNavigationRailValue
+import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 import com.fusionlab.fusionmusic.ui.theme.withAlphaSafely
 
 @Composable
@@ -29,8 +31,11 @@ internal fun FusionNavigationRail(
     val background = MaterialTheme.colorScheme.surface.withAlphaSafely(
         maxOf(bottomBarAlpha, 0.72f)
     )
-    NavigationRail(
-        containerColor = background,
+    val railState = rememberWideNavigationRailState()
+    val railExpanded = railState.targetValue == WideNavigationRailValue.Expanded
+    WideNavigationRail(
+        state = railState,
+        colors = WideNavigationRailDefaults.colors(containerColor = background),
         header = {
             Column(
                 modifier = Modifier.padding(vertical = 16.dp),
@@ -42,7 +47,7 @@ internal fun FusionNavigationRail(
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 ) {
                     Icon(
-                        Icons.Outlined.MusicNote,
+                        FusionIcons.MusicNote,
                         contentDescription = null,
                         modifier = Modifier.padding(12.dp).size(26.dp)
                     )
@@ -57,12 +62,13 @@ internal fun FusionNavigationRail(
         }
     ) {
         TopDestination.entries.forEach { destination ->
-            NavigationRailItem(
-                selected = selected == destination.route,
+            val isSelected = selected == destination.route
+            WideNavigationRailItem(
+                selected = isSelected,
                 onClick = { onSelect(destination) },
                 icon = {
                     Icon(
-                        imageVector = if (selected == destination.route) {
+                        imageVector = if (isSelected) {
                             destination.selectedIcon
                         } else {
                             destination.icon
@@ -70,7 +76,8 @@ internal fun FusionNavigationRail(
                         contentDescription = stringResource(destination.labelRes)
                     )
                 },
-                label = { Text(stringResource(destination.labelRes)) }
+                label = { Text(stringResource(destination.labelRes)) },
+                railExpanded = railExpanded
             )
         }
     }
@@ -82,18 +89,19 @@ internal fun FusionNavigationBar(
     bottomBarAlpha: Float,
     onSelect: (TopDestination) -> Unit
 ) {
-    NavigationBar(
+    ShortNavigationBar(
         containerColor = MaterialTheme.colorScheme.surface.withAlphaSafely(
             maxOf(bottomBarAlpha, 0.72f)
         )
     ) {
         TopDestination.entries.forEach { destination ->
-            NavigationBarItem(
-                selected = selected == destination.route,
+            val isSelected = selected == destination.route
+            ShortNavigationBarItem(
+                selected = isSelected,
                 onClick = { onSelect(destination) },
                 icon = {
                     Icon(
-                        imageVector = if (selected == destination.route) {
+                        imageVector = if (isSelected) {
                             destination.selectedIcon
                         } else {
                             destination.icon

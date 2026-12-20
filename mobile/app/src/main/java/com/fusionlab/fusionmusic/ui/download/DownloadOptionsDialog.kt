@@ -4,7 +4,6 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -16,7 +15,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -104,7 +104,10 @@ private fun QualitySheet(
     var selected by remember {
         mutableStateOf(if (choices.contains(defaultQuality)) defaultQuality else QualityLevel.MEDIUM)
     }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -128,9 +131,8 @@ private fun QualitySheet(
             )
             for (choice in choices) {
                 ListItem(
-                    headlineContent = {
-                        Text(if (choice == QualityLevel.AUTO) "自动（尽力取最高档）" else qualityLabel(choice))
-                    },
+                    selected = selected == choice,
+                    onClick = { selected = choice },
                     leadingContent = {
                         RadioButton(
                             selected = selected == choice,
@@ -138,13 +140,10 @@ private fun QualitySheet(
                         )
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectable(
-                            selected = selected == choice,
-                            onClick = { selected = choice }
-                        )
-                        .padding(horizontal = 8.dp)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    content = {
+                        Text(if (choice == QualityLevel.AUTO) "自动（尽力取最高档）" else qualityLabel(choice))
+                    }
                 )
             }
             Button(

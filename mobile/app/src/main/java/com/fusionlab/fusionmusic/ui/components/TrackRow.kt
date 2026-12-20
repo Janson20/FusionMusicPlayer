@@ -11,14 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
-import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -29,7 +21,8 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +38,7 @@ import com.fusionlab.fusionmusic.core.model.Track
 import com.fusionlab.fusionmusic.ui.navigation.LocalCatalogNavigator
 import com.fusionlab.fusionmusic.ui.navigation.LocalPlayerNavigator
 import com.fusionlab.fusionmusic.ui.theme.FusionDimens
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -212,7 +206,7 @@ fun TrackRow(
                 onClick = { sheetOpen = true },
                 modifier = Modifier.size(FusionDimens.touchTarget)
             ) {
-                Icon(Icons.Outlined.MoreVert, contentDescription = "更多操作")
+                Icon(FusionIcons.MoreVert, contentDescription = "更多操作")
             }
         }
         HorizontalDivider(
@@ -247,7 +241,10 @@ private fun TrackActionsSheet(
     onRemoveFromQueue: (() -> Unit)?,
     onRematch: (() -> Unit)?
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -289,30 +286,30 @@ private fun TrackActionsSheet(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
         )
-        SheetAction(Icons.AutoMirrored.Outlined.PlaylistPlay, "下一首播放") {
+        SheetAction(FusionIcons.PlaylistPlay, "下一首播放") {
             onDismiss()
             onPlayNext()
         }
-        SheetAction(Icons.AutoMirrored.Outlined.PlaylistAdd, "添加到队列") {
+        SheetAction(FusionIcons.PlaylistAdd, "添加到队列") {
             onDismiss()
             onAddToQueue()
         }
-        SheetAction(Icons.Outlined.FavoriteBorder, "收藏 / 取消收藏") {
+        SheetAction(FusionIcons.Favorite, "收藏 / 取消收藏") {
             onDismiss()
             onFavorite()
         }
-        SheetAction(Icons.Outlined.Download, "下载") {
+        SheetAction(FusionIcons.Download, "下载") {
             onDismiss()
             onDownload()
         }
         if (onRemoveFromQueue != null) {
-            SheetAction(Icons.Outlined.DeleteOutline, "从播放队列移除") {
+            SheetAction(FusionIcons.Delete, "从播放队列移除") {
                 onDismiss()
                 onRemoveFromQueue()
             }
         }
         if (onRematch != null && track.missing) {
-            SheetAction(Icons.Outlined.Refresh, "重新匹配这首歌") {
+            SheetAction(FusionIcons.Refresh, "重新匹配这首歌") {
                 onDismiss()
                 onRematch()
             }
@@ -328,9 +325,9 @@ private fun SheetAction(
     onClick: () -> Unit
 ) {
     ListItem(
-        headlineContent = { Text(label) },
+        onClick = onClick,
         leadingContent = { Icon(icon, contentDescription = null) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable(onClick = onClick)
+        content = { Text(label) }
     )
 }

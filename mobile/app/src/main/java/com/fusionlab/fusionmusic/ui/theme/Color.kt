@@ -79,6 +79,44 @@ private val palettes: Map<Int, Palette> = mapOf(
     )
 )
 
+/**
+ * Material 3 Expressive 的固定色调角色。它们不随明暗主题变化，
+ * 由与 [palettes] 相同的 Material Color Utilities Fidelity 方案生成。
+ * 顺序：primary / secondary / tertiary 各 4 个（Fixed、FixedDim、On、OnVariant）。
+ */
+private val fixedRolePalettes: Map<Int, LongArray> = mapOf(
+    0xFF6C4DF6.toInt() to longArrayOf(
+        0xFFE5DEFF, 0xFFC9BFFF, 0xFF1A0063, 0xFF4512D0,
+        0xFFE5DEFF, 0xFFC9BFFF, 0xFF1B0859, 0xFF473C86,
+        0xFFFFDBC9, 0xFFFFB68C, 0xFF321200, 0xFF753400
+    ),
+    0xFF3B82F6.toInt() to longArrayOf(
+        0xFFD8E2FF, 0xFFADC6FF, 0xFF001A42, 0xFF004395,
+        0xFFD8E2FF, 0xFFB1C6F9, 0xFF001A42, 0xFF304671,
+        0xFFFFDCC6, 0xFFFFB786, 0xFF311400, 0xFF723600
+    ),
+    0xFF0EA5A4.toInt() to longArrayOf(
+        0xFF7DF5F4, 0xFF5ED9D7, 0xFF002020, 0xFF00504F,
+        0xFFBFEBE9, 0xFFA3CFCD, 0xFF002020, 0xFF234D4D,
+        0xFFFFDBCB, 0xFFFFB692, 0xFF341100, 0xFF773206
+    ),
+    0xFFE5484D.toInt() to longArrayOf(
+        0xFFFFDAD8, 0xFFFFB3B0, 0xFF410006, 0xFF92011A,
+        0xFFFFDAD8, 0xFFFFB3B0, 0xFF3F0207, 0xFF7A2D2E,
+        0xFF88F6DD, 0xFF6BD9C1, 0xFF00201A, 0xFF005144
+    ),
+    0xFFF59E0B.toInt() to longArrayOf(
+        0xFFFFDDB8, 0xFFFFB95F, 0xFF2A1700, 0xFF653E00,
+        0xFFFFDDB8, 0xFFF0BD82, 0xFF2A1700, 0xFF62400F,
+        0xFFC5E7FF, 0xFF7FD0FF, 0xFF001E2D, 0xFF004C6A
+    ),
+    0xFFEC4899.toInt() to longArrayOf(
+        0xFFFFD9E4, 0xFFFFB0CD, 0xFF3E0022, 0xFF8C0053,
+        0xFFFFD9E4, 0xFFFFB0CD, 0xFF3E0022, 0xFF792A4F,
+        0xFF84FD64, 0xFF68E04B, 0xFF022100, 0xFF0D5300
+    )
+)
+
 fun parseAccent(hex: String): Color {
     return try {
         val clean = hex.trim().removePrefix("#")
@@ -101,6 +139,9 @@ private fun paletteFor(accent: Color): Palette {
 internal fun fusionColorScheme(accent: Color, darkTheme: Boolean): ColorScheme {
     val palette = paletteFor(accent)
     fun color(index: Int): Color = palette.at(darkTheme, index)
+    val fixedRoles = fixedRolePalettes[accent.toArgb() or 0xFF000000.toInt()]
+        ?: fixedRolePalettes.getValue(FusionPurple.toArgb() or 0xFF000000.toInt())
+    fun fixed(index: Int): Color = Color(fixedRoles[index])
     return if (darkTheme) {
         darkColorScheme(
             primary = color(0),
@@ -138,7 +179,19 @@ internal fun fusionColorScheme(accent: Color, darkTheme: Boolean): ColorScheme {
             surfaceContainerLow = color(32),
             surfaceContainer = color(33),
             surfaceContainerHigh = color(34),
-            surfaceContainerHighest = color(35)
+            surfaceContainerHighest = color(35),
+            primaryFixed = fixed(0),
+            primaryFixedDim = fixed(1),
+            onPrimaryFixed = fixed(2),
+            onPrimaryFixedVariant = fixed(3),
+            secondaryFixed = fixed(4),
+            secondaryFixedDim = fixed(5),
+            onSecondaryFixed = fixed(6),
+            onSecondaryFixedVariant = fixed(7),
+            tertiaryFixed = fixed(8),
+            tertiaryFixedDim = fixed(9),
+            onTertiaryFixed = fixed(10),
+            onTertiaryFixedVariant = fixed(11)
         )
     } else {
         lightColorScheme(
@@ -177,7 +230,19 @@ internal fun fusionColorScheme(accent: Color, darkTheme: Boolean): ColorScheme {
             surfaceContainerLow = color(32),
             surfaceContainer = color(33),
             surfaceContainerHigh = color(34),
-            surfaceContainerHighest = color(35)
+            surfaceContainerHighest = color(35),
+            primaryFixed = fixed(0),
+            primaryFixedDim = fixed(1),
+            onPrimaryFixed = fixed(2),
+            onPrimaryFixedVariant = fixed(3),
+            secondaryFixed = fixed(4),
+            secondaryFixedDim = fixed(5),
+            onSecondaryFixed = fixed(6),
+            onSecondaryFixedVariant = fixed(7),
+            tertiaryFixed = fixed(8),
+            tertiaryFixedDim = fixed(9),
+            onTertiaryFixed = fixed(10),
+            onTertiaryFixedVariant = fixed(11)
         )
     }
 }

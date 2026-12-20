@@ -10,10 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.OpenInBrowser
-import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -44,6 +40,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 @Composable
 fun LoginScreen(
@@ -137,7 +134,7 @@ fun LoginScreen(
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
                         ) {
                             Icon(
-                                Icons.Outlined.OpenInBrowser,
+                                FusionIcons.OpenInBrowser,
                                 contentDescription = null,
                                 modifier = Modifier.padding(10.dp).size(26.dp)
                             )
@@ -152,7 +149,7 @@ fun LoginScreen(
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
-                        Icon(Icons.Outlined.ChevronRight, contentDescription = null)
+                        Icon(FusionIcons.ChevronRight, contentDescription = null)
                     }
                 }
 
@@ -174,7 +171,7 @@ fun LoginScreen(
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
                         ) {
                             Icon(
-                                Icons.Outlined.QrCodeScanner,
+                                FusionIcons.QrCodeScanner,
                                 contentDescription = null,
                                 modifier = Modifier.padding(10.dp).size(26.dp)
                             )
@@ -189,7 +186,7 @@ fun LoginScreen(
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
-                        Icon(Icons.Outlined.ChevronRight, contentDescription = null)
+                        Icon(FusionIcons.ChevronRight, contentDescription = null)
                     }
                 }
 

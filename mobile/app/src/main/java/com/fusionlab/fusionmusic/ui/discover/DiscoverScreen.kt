@@ -13,9 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -56,6 +53,7 @@ import com.fusionlab.fusionmusic.core.image.PreloadTrackCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 @Composable
 fun DiscoverScreen(
@@ -112,7 +110,7 @@ fun DiscoverScreen(
             subtitle = "每日推荐、排行榜与新歌",
             actions = {
                 IconButton(onClick = { reloadToken += 1 }) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = "刷新")
+                    Icon(FusionIcons.Refresh, contentDescription = "刷新")
                 }
             }
         )
@@ -194,7 +192,7 @@ private fun DiscoverList(
                         TextButton(onClick = {
                             PlaybackController.playTracks(context, tracks, 0)
                         }) {
-                            Icon(Icons.Outlined.PlayArrow, contentDescription = null)
+                            Icon(FusionIcons.PlayArrow, contentDescription = null)
                             Text("播放全部")
                         }
                     }

@@ -1,19 +1,9 @@
 package com.fusionlab.fusionmusic.ui.navigation
 
 import android.net.Uri
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Radio
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.outlined.Radio
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.fusionlab.fusionmusic.R
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 enum class TopDestination(
     val route: String,
@@ -21,11 +11,11 @@ enum class TopDestination(
     val icon: ImageVector,
     val selectedIcon: ImageVector
 ) {
-    DISCOVER("discover", R.string.nav_discover, Icons.Outlined.Explore, Icons.Filled.Explore),
-    ROAM("roam", R.string.nav_roam, Icons.Outlined.Radio, Icons.Filled.Radio),
-    SEARCH("search", R.string.nav_search, Icons.Outlined.Search, Icons.Filled.Search),
-    LIBRARY("library", R.string.nav_library, Icons.Outlined.LibraryMusic, Icons.Filled.LibraryMusic),
-    DOWNLOADS("downloads", R.string.nav_downloads, Icons.Outlined.Download, Icons.Filled.Download)
+    DISCOVER("discover", R.string.nav_discover, FusionIcons.Explore, FusionIcons.ExploreFill),
+    ROAM("roam", R.string.nav_roam, FusionIcons.Radio, FusionIcons.RadioFill),
+    SEARCH("search", R.string.nav_search, FusionIcons.Search, FusionIcons.SearchFill),
+    LIBRARY("library", R.string.nav_library, FusionIcons.LibraryMusic, FusionIcons.LibraryMusicFill),
+    DOWNLOADS("downloads", R.string.nav_downloads, FusionIcons.Download, FusionIcons.DownloadFill)
 }
 
 object Routes {

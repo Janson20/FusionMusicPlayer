@@ -5,9 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fusionlab.fusionmusic.AppContainer
 import com.fusionlab.fusionmusic.core.model.SourceRegistryMeta
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 @Composable
 fun SourcePrioritySettings(container: AppContainer, revision: Long) {
@@ -55,7 +53,7 @@ fun SourcePrioritySettings(container: AppContainer, revision: Long) {
                         config.setStringList("sources.priority", next)
                     }
                 ) {
-                    Icon(Icons.Outlined.ArrowUpward, contentDescription = "上移")
+                    Icon(FusionIcons.ArrowUpward, contentDescription = "上移")
                 }
                 IconButton(
                     enabled = index < order.lastIndex,
@@ -67,7 +65,7 @@ fun SourcePrioritySettings(container: AppContainer, revision: Long) {
                         config.setStringList("sources.priority", next)
                     }
                 ) {
-                    Icon(Icons.Outlined.ArrowDownward, contentDescription = "下移")
+                    Icon(FusionIcons.ArrowDownward, contentDescription = "下移")
                 }
             }
         }
