@@ -503,7 +503,7 @@ class SettingsController(QObject):
         self._config.set(str(key), int(value))
         self.changed.emit()
 
-    @Slot(str, str, bool)
+    @Slot(str, bool)
     def setSourceEnabled(self, source_id: str, enabled: bool) -> None:  # noqa: N802
         enabled_list: List[str] = list(self._config.get("sources.enabled", []) or [])
         if enabled and source_id not in enabled_list:
