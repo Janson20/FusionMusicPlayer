@@ -19,6 +19,7 @@ from .bridges.app import AppController
 from .bridges.artist import ArtistController
 from .bridges.discover import DiscoverController
 from .bridges.download import DownloadController
+from .bridges.legal import LegalController
 from .bridges.library import LibraryController
 from .bridges.roam import RoamController
 from .bridges.search import SearchController
@@ -72,6 +73,9 @@ class Application(QObject):
     def __init__(self, argv, data_dir: Optional[str] = None, splash=None):
         super().__init__()
         self.splash = splash
+        self._legal_root = None
+        self._main_root = None
+        self._main_started = False
         if data_dir:
             paths.set_data_dir(data_dir)
         paths.ensure_dirs()
@@ -133,6 +137,8 @@ class Application(QObject):
         # 全局热键：窗口不在前台也能控制播放（仅 Windows 可用，见 app/hotkeys.py）
         self.hotkeys = HotkeyManager(self.config)
         self.app = AppController(self.config)
+        # 用户协议 / 隐私声明：未同意前不加载主界面、不启动网络
+        self.legal = LegalController(parent=self)
         # 歌曲下载：右键另存为 + 批量下载（引擎在工作线程里跑，见 core/downloader.py）
         self.download = DownloadController(self.config)
         # 自动更新：只负责检查与提示，真正的替换动作要用户点（见 bridges/update.py）
@@ -161,6 +167,7 @@ class Application(QObject):
         ctx.setContextProperty("wiki", self.wiki)
         ctx.setContextProperty("settings", self.settings)
         ctx.setContextProperty("app", self.app)
+        ctx.setContextProperty("legal", self.legal)
         # 名字是 download（不要写成 downloads）：QML 侧 context 属性名与页面文件无关，
         # 短名字在对话框与页面里引用起来更省事
         ctx.setContextProperty("download", self.download)
@@ -346,7 +353,10 @@ class Application(QObject):
         if splash is None:
             return
         try:
-            self._frame_window = self.engine.rootObjects()[0]
+            roots = self.engine.rootObjects()
+            self._frame_window = self._main_root or (roots[-1] if roots else None)
+            if self._frame_window is None:
+                return
             self._frame_window.frameSwapped.connect(self._finish_splash)
         except Exception as e:
             logger.debug("接首帧信号失败，改用兜底计时收启动画面: %s", e)
@@ -378,9 +388,9 @@ class Application(QObject):
             paths.program_dir(), paths.resource_dir(), paths.data_dir(),
         )
 
-        main_qml = paths.qml_dir() / "Main.qml"
-        if not main_qml.exists():
-            logger.error("找不到界面文件: %s", main_qml)
+        self._main_qml = paths.qml_dir() / "Main.qml"
+        if not self._main_qml.exists():
+            logger.error("找不到界面文件: %s", self._main_qml)
             self._finish_splash()
             return 2
 
@@ -391,12 +401,40 @@ class Application(QObject):
         # 恢复会话要建网易云音源（requests.Session），它必须在那之前导完。
         prewarm("requests")
 
-        self.engine.load(QUrl.fromLocalFile(str(main_qml)))
-        if not self.engine.rootObjects():
-            logger.error("QML 加载失败，请查看上方告警")
-            self._finish_splash()  # 失败也要收掉画面，否则它会一直压在最上层
+        if not self.legal.accepted:
+            legal_qml = paths.qml_dir() / "windows" / "LegalConsentWindow.qml"
+            if not legal_qml.exists():
+                logger.error("找不到协议确认界面文件: %s", legal_qml)
+                self._finish_splash()
+                return 4
+            self.legal.consented.connect(self._on_legal_consented)
+            self.legal.declined.connect(self._on_legal_declined)
+            self.engine.load(QUrl.fromLocalFile(str(legal_qml)))
+            roots = self.engine.rootObjects()
+            if not roots:
+                logger.error("协议确认界面加载失败，请查看上方告警")
+                self._finish_splash()
+                return 4
+            self._legal_root = roots[0]
+            QTimer.singleShot(0, self._finish_splash)
+        elif not self._start_main_ui():
+            self._finish_splash()
             return 3
 
+        code = self.qt_app.exec()
+        self._release_engine()
+        return code
+
+    def _start_main_ui(self) -> bool:
+        """加载主界面并启动需要用户同意后才运行的工作。"""
+        self.engine.load(QUrl.fromLocalFile(str(self._main_qml)))
+        roots = self.engine.rootObjects()
+        if not roots:
+            logger.error("QML 加载失败，请查看上方告警")
+            return False
+        self._main_root = roots[-1]
+        self._main_started = True
+        self.qt_app.aboutToQuit.connect(self.shutdown)
         startup.mark("正在恢复播放会话…", splash=self.splash, progress=0.90)
         self._watch_first_frame()
         self._apply_source_prefs()
@@ -410,11 +448,25 @@ class Application(QObject):
             QTimer.singleShot(1500, self.library_bridge.scan)
 
         QTimer.singleShot(600, lambda: self.discover.load())
+        return True
 
-        self.qt_app.aboutToQuit.connect(self.shutdown)
-        code = self.qt_app.exec()
-        self._release_engine()
-        return code
+    @Slot()
+    def _on_legal_consented(self) -> None:
+        legal_root, self._legal_root = self._legal_root, None
+        ok = self._start_main_ui()
+        if legal_root is not None:
+            try:
+                legal_root.hide()
+                legal_root.deleteLater()
+            except Exception as e:
+                logger.debug("关闭协议确认窗口失败: %s", e)
+        if not ok:
+            self.qt_app.exit(3)
+
+    @Slot()
+    def _on_legal_declined(self) -> None:
+        logger.info("用户未同意用户协议/隐私声明，退出程序")
+        self.qt_app.quit()
 
     def _release_engine(self) -> None:
         """退出前**先**把 QML 引擎拆掉，再让 ``QGuiApplication`` 走。
@@ -435,6 +487,8 @@ class Application(QObject):
             logger.debug("释放 QML 引擎失败: %s", e)
 
     def shutdown(self) -> None:
+        if not self._main_started:
+            return
         logger.info("正在退出，保存数据…")
         try:
             # 先撤掉手机扫码的临时监听端口

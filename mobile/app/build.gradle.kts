@@ -85,6 +85,11 @@ android {
         buildConfig = true
     }
 
+    // 用户协议 / 隐私声明与桌面端共用仓库根目录 legal/，避免两端文案漂移。
+    sourceSets {
+        getByName("main").assets.directories.add(rootProject.file("../legal").absolutePath)
+    }
+
     packaging {
         resources {
             excludes += setOf(

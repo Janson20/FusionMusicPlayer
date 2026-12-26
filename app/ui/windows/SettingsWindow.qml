@@ -25,6 +25,8 @@ AppWindow {
     onOpened: settings.refreshCache()
 
     property int section: 0
+    //: 请求主窗口打开只读协议查看窗口（kind: terms | privacy）
+    signal legalRequested(string kind)
     //: 导出数据包时是否带上设置（跟机器相关的目录不会跟着走，其余照搬）
     property bool includeConfigInBundle: true
     //: 正在等待确认的数据包（导入对话框用）
@@ -1487,6 +1489,33 @@ AppWindow {
                     SettingRow { label: "本地歌单"; value: library.playlists.length + " 个" }
                     SettingRow { label: "我喜欢"; value: library.favoritesModel.count + " 首" }
                     SettingRow { label: "播放历史"; value: library.historyModel.count + " 条" }
+
+                    SectionHeader {
+                        Layout.fillWidth: true
+                        title: "协议与隐私"
+                        subtitle: "首次使用或协议版本更新时需重新阅读并同意"
+                    }
+                    FluText {
+                        Layout.fillWidth: true
+                        text: "查看当前生效的《用户协议》与《隐私声明》全文。"
+                        font.pixelSize: 12
+                        color: Theme.textSecondary
+                        wrapMode: Text.WordWrap
+                    }
+                    RowLayout {
+                        spacing: 10
+                        FluButton {
+                            objectName: "openTermsButton"
+                            text: "查看用户协议"
+                            onClicked: window.legalRequested("terms")
+                        }
+                        FluButton {
+                            objectName: "openPrivacyButton"
+                            text: "查看隐私声明"
+                            onClicked: window.legalRequested("privacy")
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
 
                     SectionHeader {
                         Layout.fillWidth: true

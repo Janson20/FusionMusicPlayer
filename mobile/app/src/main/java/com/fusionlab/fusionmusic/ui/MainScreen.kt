@@ -47,6 +47,8 @@ import com.fusionlab.fusionmusic.ui.discover.DiscoverScreen
 import com.fusionlab.fusionmusic.ui.discover.PlaylistDetailScreen
 import com.fusionlab.fusionmusic.ui.download.DownloadOptionsDialog
 import com.fusionlab.fusionmusic.ui.download.DownloadsScreen
+import com.fusionlab.fusionmusic.ui.legal.LegalDocumentScreen
+import com.fusionlab.fusionmusic.ui.legal.LegalTab
 import com.fusionlab.fusionmusic.ui.library.LibraryScreen
 import com.fusionlab.fusionmusic.ui.navigation.CatalogNavigator
 import com.fusionlab.fusionmusic.ui.navigation.LocalCatalogNavigator
@@ -259,7 +261,23 @@ fun MainScreen(container: AppContainer) {
                                     container,
                                     onBack = { navController.popBackStack() },
                                     onLogin = { navController.navigate(Routes.LOGIN) },
-                                    onDesktopScan = { navController.navigate(Routes.DESKTOP_SCAN) }
+                                    onDesktopScan = { navController.navigate(Routes.DESKTOP_SCAN) },
+                                    onOpenTerms = { navController.navigate(Routes.LEGAL_TERMS) },
+                                    onOpenPrivacy = { navController.navigate(Routes.LEGAL_PRIVACY) }
+                                )
+                            }
+                            composable(Routes.LEGAL_TERMS) {
+                                LegalDocumentScreen(
+                                    legal = container.legal,
+                                    initialTab = LegalTab.TERMS,
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+                            composable(Routes.LEGAL_PRIVACY) {
+                                LegalDocumentScreen(
+                                    legal = container.legal,
+                                    initialTab = LegalTab.PRIVACY,
+                                    onBack = { navController.popBackStack() }
                                 )
                             }
                             composable(Routes.LOGIN) {

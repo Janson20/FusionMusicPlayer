@@ -36,6 +36,7 @@ ICON = ROOT / "assets" / "icon.ico"
 datas = [
     (str(ROOT / "app" / "ui"), "app/ui"),
     (str(ROOT / "assets"), "assets"),
+    (str(ROOT / "legal"), "legal"),
 ]
 datas += collect_data_files("FluentUI", include_py_files=False)
 datas += collect_data_files("qrcode", include_py_files=False)

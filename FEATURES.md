@@ -571,6 +571,8 @@ QML 编译缓存（`*.qmlc`）Qt 6 **默认就开着**，不需要额外配置
 外观 / 播放 / 音源 / 账号 / 歌词 / 本地音乐 / 存储 / 关于，共 8 个分区
 （窗口与托盘在「外观 → 窗口」里，下载相关的开关在「存储 → 下载」里）。
 
+首次启动或协议版本更新时，应用会在加载主界面**之前**弹出阻断式协议确认窗口，展示《用户协议》与《隐私声明》全文；必须勾选同意才能继续，不同意或关闭窗口会直接退出。同意前不会恢复账号登录、启动自动更新、在线扫描或发现页加载，也不会发起业务网络请求。同意版本记录在 `data/legal_acceptance.json`（独立于配置与数据包）；进入应用后可在「设置 → 关于 → 协议与隐私」随时查看两份文档。
+
 「外观 → 背景图」可以拿自己的图当窗口背景。全局三个旋钮：
 
 * **透明度** —— 背景图自身的不透明度，调小就让底下的主题色透出来（默认 85%）；
@@ -641,6 +643,7 @@ QML 编译缓存（`*.qmlc`）Qt 6 **默认就开着**，不需要额外配置
 默认 `./data/`（程序所在目录），全部内容如下：
 
 - `config.json` —— 设置
+- `legal_acceptance.json` —— 已同意的协议版本与同意时间（不进入 `.fmpbackup` 数据包，也不随「恢复默认设置」清空）
 - `credentials.enc` —— 网易云凭据（AES-256-GCM，认证加密）
 - `keys/master.key` —— 主密钥（便携模式下为裸密钥，否则由 DPAPI 按当前用户保护）
 - `keys/master.salt` —— PBKDF2 盐（主密码模式下生成）
@@ -736,6 +739,7 @@ QML 编译缓存（`*.qmlc`）Qt 6 **默认就开着**，不需要额外配置
     - `login_qr.py` —— 局域网地址、内存二维码与二维码渲染
   - `bridges/` —— QML ↔ Python 控制器
     - `app.py` —— 导航 / 通知 / 窗口状态 / 封面保存
+    - `legal.py` —— 用户协议与隐私声明读取、版本校验与本地同意记录
     - `search.py` —— 多音源搜索（含搜索置顶卡片、搜索联想）
     - `library.py` —— 歌单 / 收藏 / 本地扫描与在线匹配
     - `discover.py` —— 推荐 / 排行榜 / 歌单详情
@@ -750,6 +754,7 @@ QML 编译缓存（`*.qmlc`）Qt 6 **默认就开着**，不需要额外配置
   - `ui/` —— QML 界面
     - `Main.qml` / `qmldir` / `Theme.qml` / `ArtistNames.js` —— 入口、模块声明、主题令牌与歌手名解析
     - `components/` —— 标题栏 / 导航 / 播放栏 / 曲目行 / 对话框等可复用组件
+      - `LegalDocumentPane.qml` —— 协议正文查看区（双标签、版本信息与 Markdown 渲染）
       - `LazyPage.qml` —— 页面按需实例化的容器
       - `AppBackground.qml` —— 窗口背景层（自定义背景图）
       - `TrackListView.qml` / `TrackRow.qml` / `TrackSelectionBar.qml` —— 曲目列表与多选工具条
@@ -762,7 +767,9 @@ QML 编译缓存（`*.qmlc`）Qt 6 **默认就开着**，不需要额外配置
     - `pages/` —— 发现 / 漫游 / 搜索 / 我的音乐 / 本地 / 队列 / 下载
     - `panels/` —— 展开播放页 / 歌单详情 / 歌手详情 / 专辑详情
     - `windows/` —— 设置 / 登录（启动时不实例化，用到才建）
+      - `LegalConsentWindow.qml` / `LegalViewerWindow.qml` —— 首次同意窗口与只读协议查看窗口
 - `assets/` —— 图标与启动画面底图
+- `legal/` —— 双端共用的用户协议与隐私声明（同时打入桌面端与 Android 资产）
 - `tests/` —— 离线核心回归 / 启动链 / QML 冒烟
 - `tools/` —— 打包审计与可行性探测脚本
 - `scripts/release.py` —— 一条命令发版
@@ -1141,8 +1148,6 @@ QML 信号处理器检查。核心回归测试（`python tests/test_core.py`）�
 既慢又没必要，打包问题交给发版时的 `build-windows` 去暴露。
 
 macOS / Linux 未提供预编译包，从源码运行即可（`pip install -r requirements.txt && python main.py`）。
-
-
 
 
 

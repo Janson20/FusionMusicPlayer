@@ -12,7 +12,6 @@ class FusionApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        container.updateRepository.maybeAutoCheck()
     }
 
     override fun newImageLoader(): ImageLoader = CoverImages.newImageLoader(this)

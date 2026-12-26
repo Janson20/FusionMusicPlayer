@@ -13,6 +13,7 @@
 * **Expressive 组件**：底部 `ShortNavigationBar`、宽屏 `WideNavigationRail`、
   `MediumFlexibleTopAppBar`、`ButtonGroup`、`IconToggleButton` 形状变形、
   `LoadingIndicator`、波浪进度指示器与圆角 tonal 搜索框。
+* **首次协议门禁**：首次启动或协议版本更新时，先展示《用户协议》与《隐私声明》全文；需勾选同意后才能进入主界面，返回键 / 关闭等同于不同意并退出。同意前不申请通知权限、不恢复账号登录、不检查更新、不启动下载服务，也不发起业务网络请求。
 * 顶部导航 5 个入口：**发现 / 漫游 / 搜索 / 我的 / 下载**；宽度达到 720dp 时
   自动从底部 `ShortNavigationBar` 切换为左侧 `WideNavigationRail`，横屏 / 平板不会把导航拉成一条。
 * 本地音乐并入「我的」页面，不再单独占一个导航位。
@@ -203,6 +204,8 @@
 | 更新 | 检查 / 下载 / 安装、跳过此版本、自动检查、包含预发布、检查间隔、打开发布页 |
 | 关于 | 版本号与 GPL-3.0 许可 |
 
+「关于」卡片同时提供「用户协议」「隐私声明」入口，进入后可在顶部标签间切换并滚动阅读全文；协议文本来自仓库根目录 `legal/`，与桌面端共用。同意的协议版本与时间保存在应用私有 SharedPreferences（`legal`），不随数据包或恢复默认设置改变。
+
 ## 自动更新
 
 * GitHub Releases 检查（可单独开启「包含预发布」），APK 下载进度、取消下载。
@@ -243,6 +246,7 @@ files/data/logs/fusion.log            （滚动 fusion.1~3.log）
   `content://` 开头时写 SAF 目录；失败退到应用专属外部目录
   `Android/data/<包名>/files/Music/FusionMusicPlayer`。
 * 下载中的半成品在 `data/cache/downloads/<id>.part` 与 `.part.json`。
+* 协议同意记录存放在 SharedPreferences（`legal` → `accepted_version` / `accepted_at`），不在 `data/` 中，也不随 `.fmpbackup` 迁移。
 
 ## 验证状态
 
@@ -252,6 +256,7 @@ files/data/logs/fusion.log            （滚动 fusion.1~3.log）
 已完成：
 
 - 编译与打包：`:app:compileDebugKotlin`、`:app:assembleDebug`、R8 release 打包通过。
+- 含用户协议 / 隐私声明门禁的 `:app:assembleDebug` 与内置资产已通过；同意页与设置内查看页的真机交互仍待设备回归。
 - 真机冒烟一轮：冷启动、发现页、播放、上一首 / 下一首、媒体通知控制。
 
 仍待完整设备回归：

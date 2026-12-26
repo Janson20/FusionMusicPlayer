@@ -522,6 +522,7 @@ FluWindow {
     // 不能用 Loader：Loader 只装 Item，而 Window 不是 Item。这里走 Qt.createComponent。
     property var settingsWindow: null
     property var loginWindow: null
+    property var legalWindow: null
 
     function ensureWindow(existing, url) {
         if (existing)
@@ -535,9 +536,19 @@ FluWindow {
     }
 
     function openSettings() {
+        var created = !settingsWindow
         settingsWindow = ensureWindow(settingsWindow, "windows/SettingsWindow.qml")
-        if (settingsWindow)
+        if (settingsWindow) {
+            if (created)
+                settingsWindow.legalRequested.connect(function (kind) { root.openLegal(kind) })
             settingsWindow.openWindow()
+        }
+    }
+
+    function openLegal(kind) {
+        legalWindow = ensureWindow(legalWindow, "windows/LegalViewerWindow.qml")
+        if (legalWindow)
+            legalWindow.showDocument(kind || "terms")
     }
 
     function openLogin() {
@@ -560,6 +571,8 @@ FluWindow {
             settingsWindow.hide()
         if (loginWindow)
             loginWindow.hide()
+        if (legalWindow)
+            legalWindow.hide()
     }
 
     // ── 关闭主窗口的询问框 ──────────────────────────────

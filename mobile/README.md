@@ -62,6 +62,7 @@
 | [音量均衡](FEATURES.md#音量均衡) | EBU R128 / BS.1770-4 测量，Media3 `GainProcessor` 应用增益 |
 | [互通](FEATURES.md#歌单互通与数据包) | M3U8 / CSV / JSON 歌单导入导出、`.fmpbackup` 数据包备份迁移，格式与桌面端一致 |
 | [更新](FEATURES.md#自动更新) | GitHub Releases 检查、APK 下载进度、SHA-256 校验、PackageInstaller 安装 |
+| [协议与隐私](../legal/terms_of_use.md) | 首次启动及协议版本更新时阻断确认《用户协议》《隐私声明》；同意前不发起业务网络请求；设置 → 关于可再次查看 |
 
 逐项实现细节、边界与验证状态见 [FEATURES.md](FEATURES.md)。
 
@@ -149,6 +150,8 @@ App 私有目录下的 `data/` 与桌面端同名同结构：
 - `files/data/updates/`
 - `files/data/logs/fusion.log` —— 滚动 `fusion.1~3.log`
 
+协议同意记录不在上面的 `data/` 目录里，而是保存在应用私有 SharedPreferences（`legal`，记录已同意的版本与时间）；它不随数据包导出/导入或恢复默认设置而改变。协议版本变化后，下次启动会重新展示确认页。完整文本见根目录 [用户协议](../legal/terms_of_use.md) 和 [隐私声明](../legal/privacy_statement.md)。
+
 列表封面的 Coil 磁盘缓存位于应用 `cache/cover_cache`（系统可回收），不放在 `data/`；设置页「清封面 / 歌词」会同时清理内存缓存和这个目录。
 
 下载默认写系统媒体库 `Music/FusionMusicPlayer`（Android 10+ 无需存储权限）；`storage.download_dir` 以 `content://` 开头时写 SAF 目录。Android 9 及以下若授予写入权限，则写公共 `Music/FusionMusicPlayer` 并触发媒体扫描；拒绝或系统媒体库写入失败时退到应用专属外部目录（`Android/data/<包名>/files/Music/FusionMusicPlayer`），并在下载页提示。不申请全盘音频 / 存储权限，本地音乐通过 SAF 目录授权。
@@ -172,6 +175,7 @@ App 私有目录下的 `data/` 与桌面端同名同结构：
 ## 验证状态
 
 - 已完成编译与打包：`:app:compileDebugKotlin`、`:app:assembleDebug` 通过。
+- 已完成含协议门禁与内置协议资产的 `:app:assembleDebug` 编译打包；首次同意页、协议版本重确认及设置内查看页的 Android 真机交互仍待设备回归。
 - 已完成一轮真机冒烟：冷启动、发现页、播放、上一首 / 下一首与媒体通知。
 - **仍待完整设备回归**：登录（扫码 / 网页 / 桌面扫码）、下载与 SAF、MediaStore 写入、Keystore、音量均衡、Material 3 Expressive 改版的横屏 / 平板 / 字体放大视觉验收，以及近期新增的倍速、睡眠定时、歌词换源与校准、下载续传、队列多选、歌单与数据包互通。
 - 两端数据包 / 歌单文件格式按桌面代码逐字段对齐，但尚未做「桌面导出 → Android 导入」的实机互导验证。

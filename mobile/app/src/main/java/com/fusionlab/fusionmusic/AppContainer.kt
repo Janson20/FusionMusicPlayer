@@ -3,6 +3,7 @@ package com.fusionlab.fusionmusic
 import android.content.Context
 import com.fusionlab.fusionmusic.core.util.AppLog
 import com.fusionlab.fusionmusic.data.config.ConfigRepository
+import com.fusionlab.fusionmusic.data.legal.LegalRepository
 import com.fusionlab.fusionmusic.data.lyrics.LyricOverrides
 import com.fusionlab.fusionmusic.data.source.CatalogCache
 import com.fusionlab.fusionmusic.data.source.SourceHealth
@@ -27,6 +28,8 @@ class AppContainer(context: Context) {
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val log: AppLog = AppLog(appContext)
     val config: ConfigRepository = ConfigRepository(appContext, appScope)
+    /** 用户协议与隐私声明：首次启动及版本更新时的同意门禁。 */
+    val legal: LegalRepository = LegalRepository(appContext)
     val library: LibraryStore = LibraryStore(appContext)
     val sessionStore: SessionStore = SessionStore(appContext)
     /** 歌词手动换源与时间轴校准（播放链路与设置页共用这一份内存态）。 */

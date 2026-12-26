@@ -58,6 +58,8 @@ class AccountRepository(
 
     @Volatile
     private var sessionCookies: String = ""
+    private val startLock = Any()
+    private var started = false
 
     private val source: NeteaseSource?
         get() {
@@ -71,6 +73,14 @@ class AccountRepository(
 
     init {
         state.value = state.value.copy(portable = vault.portable(), keySource = vault.keySource())
+    }
+
+    /** 仅在用户同意协议后调用：恢复登录状态并启动定时续期，避免同意前产生网络请求。 */
+    fun startAfterConsent() {
+        synchronized(startLock) {
+            if (started) return
+            started = true
+        }
         scope.launch { restore() }
         scope.launch {
             while (isActive) {

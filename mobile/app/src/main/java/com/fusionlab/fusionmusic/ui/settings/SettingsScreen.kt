@@ -56,7 +56,9 @@ fun SettingsScreen(
     container: AppContainer,
     onBack: () -> Unit,
     onLogin: () -> Unit,
-    onDesktopScan: () -> Unit
+    onDesktopScan: () -> Unit,
+    onOpenTerms: () -> Unit,
+    onOpenPrivacy: () -> Unit
 ) {
     val context = LocalContext.current
     val config = container.config
@@ -312,6 +314,11 @@ fun SettingsScreen(
                         SettingsInfo("版本 " + BuildConfig.APP_VERSION)
                         SettingsInfo("Android 原生移植 · Kotlin / Compose / Media3")
                         SettingsInfo("GPL-3.0-only · 音源协议与第三方许可见仓库 NOTICE 与 THIRD_PARTY_NOTICES")
+                        SettingsInfo("首次使用或协议版本更新时需重新阅读并同意")
+                        SettingsActionRow {
+                            TextButton(onClick = onOpenTerms) { Text("用户协议") }
+                            TextButton(onClick = onOpenPrivacy) { Text("隐私声明") }
+                        }
                     }
                 }
             }

@@ -127,6 +127,7 @@ flowchart TB
 | [漫游](FEATURES.md#漫游) | 私人 FM 持续推荐流，显示推荐理由，队列见底自动续 |
 | [窗口与托盘](FEATURES.md#窗口与托盘) | 关闭行为可配（询问 / 最小化到托盘 / 退出），托盘菜单控制播放 |
 | [自动更新](FEATURES.md#自动更新) | 启动静默检查，下载必须通过 SHA-256，退出后替换并支持回滚 |
+| [协议与隐私](legal/terms_of_use.md) | 双端首次使用及协议版本更新时需阅读并同意《用户协议》《隐私声明》，未同意前不加载主界面、不发起业务网络请求；可在设置 → 关于中再次查看 |
 | [Android 客户端](mobile/README.md) | 原生 Kotlin + Compose：Media3 播放、媒体通知、SAF 本地音乐、下载、Material 3 Expressive 界面 |
 
 完整清单（六家音源的支持范围、逐字歌词来源、下载产物开关、已知限制等）见 [FEATURES.md](FEATURES.md)。
@@ -254,6 +255,7 @@ flowchart TD
 ## 数据与凭据
 
 - **数据只在本机**。本项目没有自己的服务端：所有请求直接发往各音源与 GitHub Releases，歌单、历史、缓存、凭据都写在数据目录里。
+- **首次使用需确认协议**。两端首次启动（以及协议版本更新后）会先展示《[用户协议](legal/terms_of_use.md)》与《[隐私声明](legal/privacy_statement.md)》全文，勾选同意后才能进入主界面；不同意将直接退出。同意记录保存在本地（桌面端为 `data/legal_acceptance.json`，Android 端为应用私有的 SharedPreferences），不随数据包迁移，也不在同意前发起业务网络请求、自动登录、更新检查或后台下载。
 - **凭据加密**：AES-256-GCM 认证加密，密钥文件由 DPAPI 按当前用户包裹；开启「便携模式」后改为裸密钥，换来跨机器可移植。安全边界写在 [凭据加密](FEATURES.md#凭据加密) 里——它挡的是明文暴露，不是能读取该目录的本地攻击者。
 - **日志不打印 Cookie**；服务端确认凭据失效时才清登录态，网络不通只记日志。
 - **更新必须过 SHA-256**：摘要缺失、对不上、或下载地址不在 GitHub 域名内（且非 https）一律拒绝自动安装，降级为「打开发布页」。替换前整份备份程序文件，失败自动回滚，**用户数据一个字节都不动**。
@@ -282,6 +284,8 @@ cd mobile
 | [mobile/FEATURES.md](mobile/FEATURES.md) | Android 端逐项功能、验证状态与边界 |
 | [NOTICE.md](NOTICE.md) | 音源实现来源、相对上游的改动、为什么整体必须是 GPL |
 | [mobile/THIRD_PARTY_NOTICES.md](mobile/THIRD_PARTY_NOTICES.md) | Android 依赖许可 |
+| [legal/terms_of_use.md](legal/terms_of_use.md) | 用户协议：使用风险、免责、责任限制、用户赔偿及双端通用规则 |
+| [legal/privacy_statement.md](legal/privacy_statement.md) | 隐私声明：本地数据、账号凭据、第三方服务、Android 权限与系统备份说明 |
 
 ---
 

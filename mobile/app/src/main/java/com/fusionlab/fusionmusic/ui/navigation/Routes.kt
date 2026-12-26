@@ -29,6 +29,8 @@ object Routes {
     const val ARTIST_DETAIL = "artist/{artistId}?name={name}"
     const val ALBUM_DETAIL = "album/{albumId}?name={name}&artist={artist}"
     const val WIKI = "wiki"
+    const val LEGAL_TERMS = "legal/terms"
+    const val LEGAL_PRIVACY = "legal/privacy"
 
     fun playlist(playlistId: String): String = "playlist/" + Uri.encode(playlistId)
 
