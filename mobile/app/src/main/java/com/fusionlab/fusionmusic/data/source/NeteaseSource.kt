@@ -136,10 +136,15 @@ class NeteaseSource(
         }
     }
 
-    fun weapi(path: String, data: JsonObject, base: String = WY_API_BASE): JsonObject? {
+    fun weapi(
+        path: String,
+        data: JsonObject,
+        base: String = WY_API_BASE,
+        query: Map<String, String> = emptyMap()
+    ): JsonObject? {
         val signed = Crypto.wyWeapi(data)
         return try {
-            http.postForm(base + path, signed, commonHeaders()).use { response ->
+            http.postForm(base + path, signed, commonHeaders(), query).use { response ->
                 if (!response.isSuccessful) return null
                 parseJsonObject(response.body?.string())
             }
@@ -273,21 +278,44 @@ class NeteaseSource(
             "limit" to JsonPrimitive(2000),
             "offset" to JsonPrimitive(0)
         )
-        val response = eapi("/api/user/playlist", data) ?: return null
-        if (response.int("code") != 200) return null
-        val items = response.listObjects("playlist")
-        val result = mutableListOf<RemotePlaylist>()
-        for (item in items) {
-            val creator = item.obj("creator") ?: continue
-            if (creator.long("userId") != uid) continue
-            result.add(
-                RemotePlaylist(
-                    id = item.string("id"),
-                    name = Crypto.decodeName(item.string("name")),
-                    trackCount = item.int("trackCount"),
-                    coverUrl = item.string("coverImgUrl")
+        var payload: JsonObject? = null
+        // 候选通道与桌面端一致：eapi 最稳定，失败时改用 weapi + URL 查询参数。
+        for (kind in listOf("eapi", "weapi")) {
+            val candidate = if (kind == "eapi") {
+                eapi("/api/user/playlist", data)
+            } else {
+                weapi(
+                    "/user/playlist",
+                    data,
+                    base = WY_API_ALT_BASE,
+                    query = mapOf("uid" to uid.toString(), "limit" to "2000", "offset" to "0")
                 )
-            )
+            }
+            if (candidate == null) continue
+            if (candidate.int("code", 200) != 200) continue
+            if (candidate.array("playlist") == null) continue
+            payload = candidate
+            break
+        }
+        val response = payload ?: return null
+        val result = mutableListOf<RemotePlaylist>()
+        for (item in response.listObjects("playlist")) {
+            try {
+                val creator = item.obj("creator") ?: continue
+                if (creator.long("userId") != uid) continue
+                val id = item.string("id")
+                if (id.isBlank()) continue
+                result.add(
+                    RemotePlaylist(
+                        id = id,
+                        name = Crypto.decodeName(item.string("name")),
+                        trackCount = item.int("trackCount"),
+                        coverUrl = item.string("coverImgUrl")
+                    )
+                )
+            } catch (_: Exception) {
+                // 单条歌单数据异常时跳过，不影响其余歌单。
+            }
         }
         return result
     }
@@ -295,23 +323,72 @@ class NeteaseSource(
     fun playlistTracks(playlistId: String): List<MusicInfo>? {
         if (playlistId.isBlank()) return null
         val pid = playlistId.toLongOrNull() ?: return null
-        val response = eapi(
-            "/api/v6/playlist/detail",
-            jsonObject(
-                "id" to JsonPrimitive(pid),
-                "n" to JsonPrimitive(100000),
-                "s" to JsonPrimitive(8)
-            )
-        ) ?: return null
-        if (response.int("code") != 200) return null
-        val playlist = response.obj("playlist") ?: return null
-        val tracks = playlist.array("tracks") ?: return null
-        // v6 的权限数组挂在**响应顶层**（不是 playlist 里），而每首歌自己还带
-        // 一个顶层 fee。两种布局都兼容，否则歌单页整页都会被判成免费。
-        return parseSongDetailSongs(
-            tracks,
-            response.array("privileges") ?: playlist.array("privileges")
-        )
+        val detail = fetchPlaylistDetail(pid) ?: return null
+        val playlist = detail.first
+        // v6 的权限数组挂在**响应顶层**（不是 playlist 里），旧接口则可能挂在
+        // playlist 或 result 下。两种布局都兼容，否则歌单页整页都会被判成免费。
+        val privileges = detail.second ?: playlist.array("privileges")
+        val rawTracks = playlist.array("tracks") ?: JsonArray(emptyList())
+        val expected = playlist.int("trackCount")
+        if (expected > 0 && rawTracks.size >= expected) {
+            return parseSongDetailSongs(rawTracks, privileges)
+        }
+        // tracks 被截断时用 trackIds 分批取详情补齐（与桌面端同策略）。
+        val trackIds = playlist.array("trackIds")?.mapNotNull { item ->
+            ((item as? JsonObject)?.string("id"))?.toLongOrNull()
+        }.orEmpty()
+        if (trackIds.isEmpty()) return parseSongDetailSongs(rawTracks, privileges)
+        val songBatches = mutableListOf<JsonArray>()
+        val privilegeBatches = mutableListOf<JsonArray>()
+        for (batch in trackIds.chunked(1000)) {
+            val request = JsonArray(batch.map { jsonObject("id" to JsonPrimitive(it)) })
+            val response = eapi(
+                "/api/v3/song/detail",
+                jsonObject("c" to JsonPrimitive(request.toString()))
+            ) ?: continue
+            if (response.int("code", 200) != 200) continue
+            response.array("songs")?.let(songBatches::add)
+            response.array("privileges")?.let(privilegeBatches::add)
+        }
+        if (songBatches.isEmpty()) return parseSongDetailSongs(rawTracks, privileges)
+        val songs = JsonArray(songBatches.flatMap { it.toList() })
+        val fullPrivileges = if (privilegeBatches.isEmpty()) {
+            null
+        } else {
+            JsonArray(privilegeBatches.flatMap { it.toList() })
+        }
+        return parseSongDetailSongs(songs, fullPrivileges)
+    }
+
+    /** 按桌面端顺序取歌单详情：eapi v6 → eapi 旧接口 → weapi 旧接口。 */
+    private fun fetchPlaylistDetail(pid: Long): Pair<JsonObject, JsonArray?>? {
+        for (kind in listOf("v6", "eapi", "weapi")) {
+            val response = when (kind) {
+                "v6" -> eapi(
+                    "/api/v6/playlist/detail",
+                    jsonObject(
+                        "id" to JsonPrimitive(pid),
+                        "n" to JsonPrimitive(100000),
+                        "s" to JsonPrimitive(8)
+                    )
+                )
+                "eapi" -> eapi(
+                    "/api/playlist/detail",
+                    jsonObject("id" to JsonPrimitive(pid), "s" to JsonPrimitive(8))
+                )
+                else -> weapi(
+                    "/playlist/detail",
+                    jsonObject("id" to JsonPrimitive(pid), "s" to JsonPrimitive(8)),
+                    base = WY_API_ALT_BASE,
+                    query = mapOf("id" to pid.toString(), "s" to "8")
+                )
+            }
+            if (response == null || response.int("code", 200) != 200) continue
+            val playlist = response.obj("playlist") ?: response.obj("result") ?: continue
+            return Pair(playlist, response.array("privileges"))
+        }
+        log?.w("Netease", "playlist detail failed: " + pid)
+        return null
     }
 
     fun playlistMeta(playlistId: String): PlaylistMeta? {

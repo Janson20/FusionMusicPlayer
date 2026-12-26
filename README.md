@@ -264,7 +264,7 @@ flowchart TD
 
 ## Android 客户端
 
-原生 Android 客户端在 [`mobile/`](mobile/README.md)：Kotlin + Jetpack Compose + Media3，数据落在应用私有目录，沿用桌面端同名 JSON schema。已实现六音源搜索、Media3 流式播放、媒体通知、三态播放页（封面 / 歌词 / 百科）、登录、本地音乐、下载、音量均衡、Material 3 Expressive 界面与自动更新。
+原生 Android 客户端在 [`mobile/`](mobile/README.md)：Kotlin + Jetpack Compose + Media3，数据落在应用私有目录，沿用桌面端同名 JSON schema。已实现六音源搜索、Media3 流式播放、媒体通知、三态播放页（封面 / 歌词 / 百科）、登录与网易云账号歌单只读同步、本地音乐、下载、音量均衡、Material 3 Expressive 界面与自动更新。
 
 ```bash
 cd mobile

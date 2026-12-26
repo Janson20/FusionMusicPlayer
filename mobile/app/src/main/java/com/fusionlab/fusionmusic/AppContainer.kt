@@ -63,6 +63,15 @@ class AppContainer(context: Context) {
             log = log,
             scope = appScope
         )
+    /** 登录用户网易云歌单的曲目（内存缓存，与桌面端远程歌单一致，只读不写入本地歌单库）。 */
+    val remotePlaylistTracks: com.fusionlab.fusionmusic.data.account.RemotePlaylistTracksRepository by lazy {
+        com.fusionlab.fusionmusic.data.account.RemotePlaylistTracksRepository(
+            account = account,
+            sources = sourceRegistry,
+            log = log,
+            scope = appScope
+        )
+    }
     val downloadRepository: com.fusionlab.fusionmusic.data.download.DownloadRepository =
         com.fusionlab.fusionmusic.data.download.DownloadRepository(appContext)
     val localRepository: com.fusionlab.fusionmusic.data.local.LocalRepository by lazy {

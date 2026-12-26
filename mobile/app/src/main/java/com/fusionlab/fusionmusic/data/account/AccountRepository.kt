@@ -14,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
@@ -23,7 +24,9 @@ import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 data class AccountState(
     val loggedIn: Boolean = false,
@@ -39,6 +42,10 @@ data class AccountState(
     val hasMusicPackage: Boolean = false,
     val vipSource: String = "",
     val remotePlaylists: List<NeteaseSource.RemotePlaylist> = emptyList(),
+    val remotePlaylistsLoading: Boolean = false,
+    val remotePlaylistsError: String? = null,
+    /** 每次成功同步或清空后更换；远程歌单曲目缓存据此失效（同账号重新登录也不会复用旧缓存）。 */
+    val remotePlaylistsVersion: String = "",
     val portable: Boolean = false,
     val keySource: String = "",
     val daysLeft: Int = 0,
@@ -60,6 +67,8 @@ class AccountRepository(
     private var sessionCookies: String = ""
     private val startLock = Any()
     private var started = false
+    private val playlistSyncLock = Any()
+    private val playlistRequest = AtomicLong(0L)
 
     private val source: NeteaseSource?
         get() {
@@ -169,7 +178,7 @@ class AccountRepository(
         }
         if (profile != null) saveCredentials(profile, cookies, expiresAt)
         renewIfNeeded()
-        refreshPlaylists()
+        syncPlaylists()
     }
 
     suspend fun startQrLogin(): String? = withContext(Dispatchers.IO) {
@@ -291,7 +300,7 @@ class AccountRepository(
                     error = saveWarning
                 )
             }
-            refreshPlaylists()
+            syncPlaylists()
             true
         } catch (error: DesktopTransferException) {
             restoreDesktopSession(netease, previousCookie, previousLoggedIn)
@@ -400,21 +409,56 @@ class AccountRepository(
         true
     }
 
-    fun refreshPlaylists() {
+    /**
+     * 同步登录用户创建的网易云歌单（含「我喜欢的音乐」），与桌面端 AccountManager.syncPlaylists 对齐。
+     * 登录校验通过后自动调用一次，也供歌单页手动重新同步；结果只保留在内存中，不写入本地歌单库。
+     */
+    fun syncPlaylists() {
+        var request = 0L
+        val accountId = synchronized(playlistSyncLock) {
+            val current = state.value
+            if (!current.loggedIn || current.remotePlaylistsLoading) return
+            request = playlistRequest.incrementAndGet()
+            update { it.copy(remotePlaylistsLoading = true, remotePlaylistsError = null) }
+            current.userId
+        }
         scope.launch {
-            val netease = source ?: return@launch
-            if (!netease.isLoggedIn()) return@launch
-            val playlists = try {
-                netease.userPlaylists()
-            } catch (error: Exception) {
-                log.w("Account", "playlists failed: " + error.message)
+            val netease = source
+            val playlists = if (netease != null && netease.isLoggedIn()) {
+                try {
+                    netease.userPlaylists()
+                } catch (error: Exception) {
+                    log.w("Account", "playlists failed: " + error.message)
+                    null
+                }
+            } else {
                 null
             }
-            if (playlists != null) update { it.copy(remotePlaylists = playlists) }
+            update { latest ->
+                // 请求期间退出登录、切换账号或又发起了一次同步：丢弃迟到的结果。
+                if (request != playlistRequest.get() || !latest.loggedIn ||
+                    (accountId > 0 && latest.userId != accountId)
+                ) {
+                    latest
+                } else if (playlists == null) {
+                    latest.copy(
+                        remotePlaylistsLoading = false,
+                        remotePlaylistsError = "同步失败，请检查网络后重试"
+                    )
+                } else {
+                    latest.copy(
+                        remotePlaylists = playlists,
+                        remotePlaylistsLoading = false,
+                        remotePlaylistsError = null,
+                        remotePlaylistsVersion = UUID.randomUUID().toString()
+                    )
+                }
+            }
         }
     }
 
     suspend fun logout() = withContext(Dispatchers.IO) {
+        playlistRequest.incrementAndGet()
         sessionCookies = ""
         source?.clearLogin()
         vault.clear()
@@ -437,12 +481,17 @@ class AccountRepository(
     }
 
     fun rebuildKey(): Boolean {
+        playlistRequest.incrementAndGet()
         val ok = vault.rebuildKey()
         update {
             it.copy(
                 loggedIn = false,
                 status = if (ok) "密钥已重建，请重新登录" else "密钥重建失败",
                 error = if (ok) null else "无法重建密钥",
+                remotePlaylists = emptyList(),
+                remotePlaylistsLoading = false,
+                remotePlaylistsError = null,
+                remotePlaylistsVersion = "",
                 portable = vault.portable(),
                 keySource = vault.keySource()
             )
@@ -488,7 +537,7 @@ class AccountRepository(
             )
         }
         saveCredentials(profile, cookie, expiry)
-        refreshPlaylists()
+        syncPlaylists()
     }
 
     private fun saveCredentials(
@@ -603,7 +652,7 @@ class AccountRepository(
     }
 
     private fun update(block: (AccountState) -> AccountState) {
-        state.value = block(state.value)
+        state.update(block)
     }
 
     companion object {

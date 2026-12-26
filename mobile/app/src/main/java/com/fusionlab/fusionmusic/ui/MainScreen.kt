@@ -247,7 +247,8 @@ fun MainScreen(container: AppContainer) {
                             composable(TopDestination.LIBRARY.route) {
                                 LibraryScreen(
                                     container = container,
-                                    onBrowse = { openTopLevel(TopDestination.SEARCH) }
+                                    onBrowse = { openTopLevel(TopDestination.SEARCH) },
+                                    onOpenLogin = { navController.navigate(Routes.LOGIN) }
                                 )
                             }
                             composable(TopDestination.DOWNLOADS.route) {

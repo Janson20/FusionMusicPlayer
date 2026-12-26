@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,22 +11,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -35,6 +27,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,15 +36,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fusionlab.fusionmusic.AppContainer
+import com.fusionlab.fusionmusic.data.source.NeteaseSource
 import com.fusionlab.fusionmusic.data.store.LibraryStore
 import com.fusionlab.fusionmusic.data.store.Playlist
 import com.fusionlab.fusionmusic.playback.PlaybackController
-import com.fusionlab.fusionmusic.ui.components.FusionEmptyState
 import com.fusionlab.fusionmusic.ui.components.FusionPageSurface
 import com.fusionlab.fusionmusic.ui.components.FusionScreenHeader
 import com.fusionlab.fusionmusic.ui.components.LocalOpenSettings
@@ -68,14 +61,16 @@ private val LIBRARY_TABS = listOf("收藏", "历史", "歌单", "本地")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun LibraryScreen(container: AppContainer, onBrowse: () -> Unit) {
+fun LibraryScreen(container: AppContainer, onBrowse: () -> Unit, onOpenLogin: () -> Unit) {
     val library = container.library
     val openSettings = LocalOpenSettings.current
+    val accountState by container.account.snapshot.collectAsState()
     var tab by rememberSaveable { mutableStateOf(TAB_FAVORITES) }
     var favorites by remember { mutableStateOf(library.favorites()) }
     var history by remember { mutableStateOf(library.history()) }
     var playlists by remember { mutableStateOf(library.userPlaylists()) }
     var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
+    var selectedRemote by remember { mutableStateOf<NeteaseSource.RemotePlaylist?>(null) }
     var newPlaylistDialog by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<Playlist?>(null) }
@@ -119,7 +114,14 @@ fun LibraryScreen(container: AppContainer, onBrowse: () -> Unit) {
         )
     }
 
-    BackHandler(enabled = selectedPlaylist != null) { selectedPlaylist = null }
+    LaunchedEffect(accountState.loggedIn) {
+        if (!accountState.loggedIn) selectedRemote = null
+    }
+
+    BackHandler(enabled = selectedPlaylist != null || selectedRemote != null) {
+        selectedPlaylist = null
+        selectedRemote = null
+    }
 
     if (deleteTarget != null) {
         AlertDialog(
@@ -152,6 +154,16 @@ fun LibraryScreen(container: AppContainer, onBrowse: () -> Unit) {
             playlist = selectedPlaylist ?: return,
             onBack = { selectedPlaylist = null },
             onDelete = { deleteTarget = it }
+        )
+        return
+    }
+
+    val remoteSelection = selectedRemote
+    if (remoteSelection != null) {
+        RemotePlaylistDetail(
+            container = container,
+            playlist = remoteSelection,
+            onBack = { selectedRemote = null }
         )
         return
     }
@@ -212,114 +224,23 @@ fun LibraryScreen(container: AppContainer, onBrowse: () -> Unit) {
                                 }
                             }
                         )
-                        TAB_PLAYLISTS -> PlaylistList(
-                            container = container,
+                        TAB_PLAYLISTS -> LibraryPlaylists(
                             playlists = playlists,
+                            accountState = accountState,
                             onOpen = { selectedPlaylist = it },
                             onDelete = { deleteTarget = it },
                             onCreate = { newPlaylistDialog = true },
                             onImport = { transfer = PlaylistTransferRequest.Import(it) },
-                            onExport = { transfer = PlaylistTransferRequest.Export(it) }
+                            onExport = { transfer = PlaylistTransferRequest.Export(it) },
+                            onOpenRemote = { selectedRemote = it },
+                            onSyncRemote = { container.account.syncPlaylists() },
+                            onOpenLogin = onOpenLogin
                         )
                         else -> LocalLibraryTab(container)
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun PlaylistList(
-    container: AppContainer,
-    playlists: List<Playlist>,
-    onOpen: (Playlist) -> Unit,
-    onDelete: (Playlist) -> Unit,
-    onCreate: () -> Unit,
-    onImport: (Playlist) -> Unit,
-    onExport: (Playlist) -> Unit
-) {
-    if (playlists.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            FusionEmptyState(
-                title = "还没有自建歌单",
-                message = "把喜欢的歌曲收进一个歌单，之后可以按场景播放。",
-                icon = FusionIcons.LibraryMusic,
-                action = {
-                    FilledTonalButton(onClick = onCreate) {
-                        Icon(FusionIcons.Add, contentDescription = null)
-                        Text("新建歌单", modifier = Modifier.padding(start = 8.dp))
-                    }
-                }
-            )
-        }
-        return
-    }
-    var menuFor by remember { mutableStateOf<String?>(null) }
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 96.dp)
-        ) {
-            items(playlists, key = { it.id }) { playlist ->
-                ListItem(
-                    onClick = { onOpen(playlist) },
-                    supportingContent = { Text(playlist.count.toString() + " 首") },
-                    leadingContent = {
-                        Surface(
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-                            Icon(
-                                FusionIcons.PlaylistPlay,
-                                contentDescription = null,
-                                modifier = Modifier.padding(10.dp).size(22.dp)
-                            )
-                        }
-                    },
-                    trailingContent = {
-                        Box {
-                            IconButton(onClick = { menuFor = playlist.id }) {
-                                Icon(FusionIcons.MoreVert, contentDescription = "歌单操作")
-                            }
-                            DropdownMenu(
-                                expanded = menuFor == playlist.id,
-                                onDismissRequest = { menuFor = null }
-                            ) {
-                                DropdownMenuItem(text = { Text("打开") }, onClick = {
-                                    menuFor = null
-                                    onOpen(playlist)
-                                })
-                                DropdownMenuItem(text = { Text("导入歌单…") }, onClick = {
-                                    menuFor = null
-                                    onImport(playlist)
-                                })
-                                DropdownMenuItem(text = { Text("导出歌单…") }, onClick = {
-                                    menuFor = null
-                                    onExport(playlist)
-                                })
-                                DropdownMenuItem(
-                                    text = { Text("删除", color = MaterialTheme.colorScheme.error) },
-                                    onClick = {
-                                        menuFor = null
-                                        onDelete(playlist)
-                                    }
-                                )
-                            }
-                        }
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
-                    content = { Text(playlist.name) }
-                )
-            }
-        }
-        ExtendedFloatingActionButton(
-            onClick = onCreate,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
-            icon = { Icon(FusionIcons.Add, contentDescription = null) },
-            text = { Text("新建歌单") }
-        )
     }
 }
 

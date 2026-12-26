@@ -59,12 +59,14 @@ class HttpEngine(
     fun postForm(
         url: String,
         form: Map<String, String> = emptyMap(),
-        headers: Map<String, String> = emptyMap()
+        headers: Map<String, String> = emptyMap(),
+        query: Map<String, String> = emptyMap()
     ): Response {
+        val target = buildUrl(url, query) ?: throw IOException("bad url: " + url)
         val bodyBuilder = FormBody.Builder()
         form.forEach { (key, value) -> bodyBuilder.add(key, value) }
         val request = Request.Builder()
-            .url(url)
+            .url(target)
             .headers(defaultHeaders().toOkHttpHeaders())
             .headers(headers.toOkHttpHeaders())
             .post(bodyBuilder.build())
