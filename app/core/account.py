@@ -184,6 +184,7 @@ class AccountManager(QObject):
         self._red_vip_level = 0
         self._red_vip_annual_count = 0
         self._remote_playlists: list = []
+        self._remote_subscribed_playlists: list = []
         # 凭据有效期（unix 秒）：登录 / 续期时从 Set-Cookie 读，读不到就按 180 天估
         self._obtained_at = 0
         self._expires_at = 0
@@ -297,6 +298,11 @@ class AccountManager(QObject):
     @Property("QVariantList", notify=playlistsChanged)
     def remotePlaylists(self):  # noqa: N802
         return self._remote_playlists
+
+    @Property("QVariantList", notify=playlistsChanged)
+    def remoteSubscribedPlaylists(self):  # noqa: N802
+        """登录用户收藏（订阅）的网易云歌单。"""
+        return self._remote_subscribed_playlists
 
     @Property(bool, constant=True)
     def hasSavedCredentials(self) -> bool:  # noqa: N802
@@ -1323,7 +1329,17 @@ class AccountManager(QObject):
 
     @Slot(object)
     def _on_playlists_done(self, items) -> None:
-        self._remote_playlists = list(items or [])
+        created = []
+        subscribed = []
+        for item in items or []:
+            if not isinstance(item, dict):
+                continue
+            if item.get("subscribed"):
+                subscribed.append(item)
+            else:
+                created.append(item)
+        self._remote_playlists = created
+        self._remote_subscribed_playlists = subscribed
         self.playlistsChanged.emit()
 
     # ── 登出 ────────────────────────────────────────────────
@@ -1357,6 +1373,7 @@ class AccountManager(QObject):
         self._red_vip_level = 0
         self._red_vip_annual_count = 0
         self._remote_playlists = []
+        self._remote_subscribed_playlists = []
         self.loggedInChanged.emit()
         self.profileChanged.emit()
         self.playlistsChanged.emit()

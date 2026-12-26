@@ -302,7 +302,8 @@ class NeteaseSource(
         for (item in response.listObjects("playlist")) {
             try {
                 val creator = item.obj("creator") ?: continue
-                if (creator.long("userId") != uid) continue
+                val creatorId = creator.long("userId")
+                if (creatorId <= 0) continue
                 val id = item.string("id")
                 if (id.isBlank()) continue
                 result.add(
@@ -310,7 +311,8 @@ class NeteaseSource(
                         id = id,
                         name = Crypto.decodeName(item.string("name")),
                         trackCount = item.int("trackCount"),
-                        coverUrl = item.string("coverImgUrl")
+                        coverUrl = item.string("coverImgUrl"),
+                        subscribed = creatorId != uid
                     )
                 )
             } catch (_: Exception) {
@@ -660,7 +662,9 @@ class NeteaseSource(
         val id: String,
         val name: String,
         val trackCount: Int,
-        val coverUrl: String
+        val coverUrl: String,
+        /** true 表示收藏（订阅）的他人歌单；false 表示当前账号创建的歌单。 */
+        val subscribed: Boolean = false
     )
 
     data class PlaylistMeta(

@@ -45,7 +45,7 @@ import com.fusionlab.fusionmusic.ui.components.FusionTextListSkeleton
 import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 /*
- * 音乐库「歌单」分段：自建歌单与登录用户的网易云歌单。
+ * 音乐库「歌单」分段：自建歌单，以及登录用户的网易云歌单（创建 / 收藏两个分组）。
  * 网易云歌单只读（与桌面端一致），不写入本地歌单库；未登录时只给出登录引导。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -64,7 +64,10 @@ internal fun LibraryPlaylists(
 ) {
     var menuFor by remember { mutableStateOf<String?>(null) }
     val remote = accountState.remotePlaylists
+    val subscribed = accountState.remoteSubscribedPlaylists
     val error = accountState.remotePlaylistsError
+    val loading = accountState.remotePlaylistsLoading
+    val hasRemote = remote.isNotEmpty() || subscribed.isNotEmpty()
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -138,14 +141,11 @@ internal fun LibraryPlaylists(
                 !accountState.loggedIn -> item(key = "remote_login") {
                     RemoteLoginPrompt(onOpenLogin)
                 }
-                error != null && remote.isEmpty() -> item(key = "remote_error") {
+                error != null && !hasRemote -> item(key = "remote_error") {
                     FusionInlineError(message = error, onRetry = onSyncRemote)
                 }
-                accountState.remotePlaylistsLoading && remote.isEmpty() -> item(key = "remote_loading") {
+                loading && !hasRemote -> item(key = "remote_loading") {
                     FusionTextListSkeleton(rows = 3)
-                }
-                remote.isEmpty() -> item(key = "remote_empty") {
-                    RemotePlaylistsEmpty(onSync = onSyncRemote)
                 }
                 else -> {
                     if (error != null) {
@@ -154,8 +154,32 @@ internal fun LibraryPlaylists(
                             FusionInlineError(message = error, onRetry = onSyncRemote)
                         }
                     }
-                    items(remote, key = { "wy:" + it.id }) { playlist ->
-                        RemotePlaylistRow(playlist = playlist, onClick = { onOpenRemote(playlist) })
+                    if (remote.isEmpty()) {
+                        item(key = "remote_empty") {
+                            RemotePlaylistsEmpty(
+                                title = "还没有创建的歌单",
+                                message = "账号里创建的歌单会显示在这里，包括「我喜欢的音乐」。",
+                                onSync = onSyncRemote
+                            )
+                        }
+                    } else {
+                        items(remote, key = { "wy:" + it.id }) { playlist ->
+                            RemotePlaylistRow(playlist = playlist, onClick = { onOpenRemote(playlist) })
+                        }
+                    }
+                    item(key = "subscribed_header") { FusionSectionHeader(title = "收藏的歌单") }
+                    if (subscribed.isEmpty()) {
+                        item(key = "subscribed_empty") {
+                            RemotePlaylistsEmpty(
+                                title = "还没有收藏的歌单",
+                                message = "在网易云音乐里收藏（订阅）的歌单会显示在这里。",
+                                onSync = onSyncRemote
+                            )
+                        }
+                    } else {
+                        items(subscribed, key = { "wy_sub:" + it.id }) { playlist ->
+                            RemotePlaylistRow(playlist = playlist, onClick = { onOpenRemote(playlist) })
+                        }
                     }
                 }
             }
@@ -266,7 +290,7 @@ private fun RemoteLoginPrompt(onOpenLogin: () -> Unit) {
                 )
             }
         },
-        supportingContent = { Text("登录后可同步你创建的歌单，包括「我喜欢的音乐」") },
+        supportingContent = { Text("登录后可同步你创建与收藏的歌单") },
         trailingContent = {
             Icon(
                 FusionIcons.ChevronRight,
@@ -281,11 +305,11 @@ private fun RemoteLoginPrompt(onOpenLogin: () -> Unit) {
 }
 
 @Composable
-private fun RemotePlaylistsEmpty(onSync: () -> Unit) {
+private fun RemotePlaylistsEmpty(title: String, message: String, onSync: () -> Unit) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
-        Text("还没有同步到歌单", style = MaterialTheme.typography.bodyLarge)
+        Text(title, style = MaterialTheme.typography.bodyLarge)
         Text(
-            text = "账号里创建的歌单会显示在这里，包括「我喜欢的音乐」。",
+            text = message,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp)

@@ -1602,13 +1602,15 @@ class NetEaseMusicSource(BaseMusicSource):
     # music.163.com/api/...（weapi 加密体 + URL 查询参数）可用。
 
     def get_user_playlists(self) -> Optional[List[dict]]:
-        """获取当前登录用户创建的歌单列表（含「我喜欢的音乐」）
+        """获取当前登录用户的歌单列表（创建的歌单 + 收藏/订阅的歌单）
 
-        与 YesPlayMusic 一致: limit=2000 上限，仅保留
-        creator.userId == 当前登录用户 的歌单（排除收藏/订阅的）。
+        与 YesPlayMusic 一致: limit=2000 上限。不再按 creator 过滤：每条带
+        ``subscribed`` 标记，creator.userId != 当前登录用户 即收藏（订阅）的歌单，
+        由 AccountManager 拆成「网易云歌单」与「收藏的歌单」两个分组。
 
         Returns:
-            [{"id": str, "name": str, "track_count": int, "cover_url": str}, ...]
+            [{"id": str, "name": str, "track_count": int, "cover_url": str,
+              "subscribed": bool}, ...]
             保持服务端返回顺序（首项通常为「我喜欢的音乐」）；
             未登录/失败返回 None
         """
@@ -1643,8 +1645,9 @@ class NetEaseMusicSource(BaseMusicSource):
             for pl in resp.get("playlist") or []:
                 try:
                     creator = pl.get("creator") or {}
-                    if int(creator.get("userId") or 0) != uid:
-                        # 仅同步本人创建的歌单（收藏/订阅的歌单不显示）
+                    creator_id = int(creator.get("userId") or 0)
+                    if creator_id <= 0:
+                        # 没有创建者信息的条目无法归组，跳过
                         continue
                     result.append(
                         {
@@ -1652,6 +1655,7 @@ class NetEaseMusicSource(BaseMusicSource):
                             "name": decode_name(pl.get("name", "")),
                             "track_count": int(pl.get("trackCount") or 0),
                             "cover_url": pl.get("coverImgUrl", ""),
+                            "subscribed": creator_id != uid,
                         }
                     )
                 except Exception:

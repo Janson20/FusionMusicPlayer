@@ -126,6 +126,7 @@ class LibraryController(QObject):
 
         # 网易云歌单（内存态，不落盘）
         self._remote: List[Dict] = []
+        self._remote_subscribed: List[Dict] = []
         self._remote_cache: Dict[str, List[Track]] = {}
         self._remote_loading = False
 
@@ -210,8 +211,13 @@ class LibraryController(QObject):
 
     @Property("QVariantList", notify=remoteChanged)
     def remotePlaylists(self):  # noqa: N802
-        """登录用户的网易云歌单（含「我喜欢的音乐」）。"""
+        """登录用户创建的网易云歌单（含「我喜欢的音乐」）。"""
         return list(self._remote)
+
+    @Property("QVariantList", notify=remoteChanged)
+    def remoteSubscribedPlaylists(self):  # noqa: N802
+        """登录用户收藏（订阅）的网易云歌单。"""
+        return list(self._remote_subscribed)
 
     @Property(int, notify=tracksChanged)
     def selectedCount(self) -> int:  # noqa: N802
@@ -264,9 +270,17 @@ class LibraryController(QObject):
 
     # ── 网易云歌单 ──────────────────────────────────────────
 
-    @Slot(object)
-    def setRemotePlaylists(self, items) -> None:
-        """由 AccountManager 推送登录用户的歌单列表。"""
+    @Slot(object, object)
+    def setRemotePlaylists(self, items, subscribed_items) -> None:
+        """由 AccountManager 推送登录用户创建与收藏（订阅）的歌单列表。"""
+        self._remote = self._normalize_remote(items)
+        self._remote_subscribed = self._normalize_remote(subscribed_items)
+        # 任一歌单列表变了，缓存的曲目都可能已过期
+        self._remote_cache.clear()
+        self.remoteChanged.emit()
+
+    @staticmethod
+    def _normalize_remote(items) -> List[Dict]:
         out: List[Dict] = []
         for item in items or []:
             try:
@@ -283,10 +297,7 @@ class LibraryController(QObject):
                 )
             except Exception:
                 continue
-        self._remote = [x for x in out if x["id"]]
-        # 歌单列表变了，缓存的曲目可能已过期
-        self._remote_cache.clear()
-        self.remoteChanged.emit()
+        return [x for x in out if x["id"]]
 
     @Slot(str, str)
     def selectRemote(self, playlist_id: str, name: str = "") -> None:  # noqa: N802
@@ -313,7 +324,7 @@ class LibraryController(QObject):
         ).start()
 
     def _name_of_remote(self, playlist_id: str) -> str:
-        for p in self._remote:
+        for p in self._remote + self._remote_subscribed:
             if p["id"] == playlist_id:
                 return str(p["name"])
         return "网易云歌单"

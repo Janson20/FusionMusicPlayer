@@ -303,7 +303,10 @@ class Application(QObject):
     @Slot()
     def _on_remote_playlists(self) -> None:
         # 网易云歌单展示在「我的音乐」的左栏里
-        self.library_bridge.setRemotePlaylists(self.account.remotePlaylists)
+        self.library_bridge.setRemotePlaylists(
+            self.account.remotePlaylists,
+            self.account.remoteSubscribedPlaylists,
+        )
 
     @Slot(str, object)
     def _on_download_completed(self, path: str, snapshot) -> None:

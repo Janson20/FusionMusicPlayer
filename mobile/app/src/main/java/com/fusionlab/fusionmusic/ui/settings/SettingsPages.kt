@@ -182,7 +182,7 @@ private fun AccountSettingsCard(
         }
         if (accountState.loggedIn) {
             SettingsInfo("凭据剩余 " + accountState.daysLeft + " 天 · 密钥来源：" + accountState.keySource)
-            SettingsInfo("远程歌单 " + accountState.remotePlaylists.size + " 个")
+            SettingsInfo("网易云歌单 " + accountState.remotePlaylists.size + " 个 · 收藏 " + accountState.remoteSubscribedPlaylists.size + " 个")
             SettingsActionRow {
                 FilledTonalButton(onClick = onDesktopScan) { Text("手机扫码") }
             }

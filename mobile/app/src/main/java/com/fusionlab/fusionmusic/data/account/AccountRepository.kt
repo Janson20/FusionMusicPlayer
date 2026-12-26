@@ -41,7 +41,10 @@ data class AccountState(
     val hasBlackVip: Boolean = false,
     val hasMusicPackage: Boolean = false,
     val vipSource: String = "",
+    /** 当前账号创建的网易云歌单（含「我喜欢的音乐」）。 */
     val remotePlaylists: List<NeteaseSource.RemotePlaylist> = emptyList(),
+    /** 当前账号收藏（订阅）的他人歌单。 */
+    val remoteSubscribedPlaylists: List<NeteaseSource.RemotePlaylist> = emptyList(),
     val remotePlaylistsLoading: Boolean = false,
     val remotePlaylistsError: String? = null,
     /** 每次成功同步或清空后更换；远程歌单曲目缓存据此失效（同账号重新登录也不会复用旧缓存）。 */
@@ -446,8 +449,10 @@ class AccountRepository(
                         remotePlaylistsError = "同步失败，请检查网络后重试"
                     )
                 } else {
+                    val (created, subscribed) = playlists.partition { !it.subscribed }
                     latest.copy(
-                        remotePlaylists = playlists,
+                        remotePlaylists = created,
+                        remoteSubscribedPlaylists = subscribed,
                         remotePlaylistsLoading = false,
                         remotePlaylistsError = null,
                         remotePlaylistsVersion = UUID.randomUUID().toString()
@@ -489,6 +494,7 @@ class AccountRepository(
                 status = if (ok) "密钥已重建，请重新登录" else "密钥重建失败",
                 error = if (ok) null else "无法重建密钥",
                 remotePlaylists = emptyList(),
+                remoteSubscribedPlaylists = emptyList(),
                 remotePlaylistsLoading = false,
                 remotePlaylistsError = null,
                 remotePlaylistsVersion = "",

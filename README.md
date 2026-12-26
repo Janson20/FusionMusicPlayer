@@ -116,8 +116,8 @@ flowchart TB
 | [播放](FEATURES.md#播放) | `QMediaPlayer` 流式播放（不必整首下载）、4 种播放模式、倍速、睡眠定时、淡入淡出、启动恢复上次播放 |
 | [音量均衡](FEATURES.md#音量均衡) | EBU R128 / BS.1770-4 实测响度，本地与在线曲目统一拉齐，按峰值防削波 |
 | [歌词](FEATURES.md#歌词) | LRC、翻译 / 罗马音、逐字歌词（网易云 yrc + 伪动态）、跨源兜底、手动换源与时间轴校准 |
-| [网易云账号](FEATURES.md#网易云账号) | 扫码 / 短信 / 网页 / Cookie / 密码登录，自动续期，便携模式，桌面 → 手机一次性扫码移交 |
-| [音乐库](FEATURES.md#音乐库) | 自建歌单、我喜欢的音乐、最近播放、本地音乐扫描与在线匹配 |
+| [网易云账号](FEATURES.md#网易云账号) | 扫码 / 短信 / 网页 / Cookie / 密码登录，自动续期，便携模式，桌面 → 手机一次性扫码移交；创建与收藏歌单同步 |
+| [音乐库](FEATURES.md#音乐库) | 自建歌单、我喜欢的音乐、最近播放、本地音乐扫描与在线匹配；登录后同步网易云账号创建与收藏的歌单 |
 | [歌单导入 / 导出](FEATURES.md#歌单导入--导出) | M3U8 / CSV / JSON 双向、纯文本导入，双端同一格式；匹配不到的曲目保留为占位 |
 | [数据包](FEATURES.md#数据包备份--迁移) | 歌单、收藏、历史、歌词校准与音源统计打成 `.fmpbackup`，逐条 SHA-256 校验 |
 | [本地音乐](FEATURES.md#本地音乐) | 系统文件夹选择器、标签 / 内嵌封面 / 同目录 `.lrc`、按歌名歌手匹配网易云 |
@@ -264,7 +264,7 @@ flowchart TD
 
 ## Android 客户端
 
-原生 Android 客户端在 [`mobile/`](mobile/README.md)：Kotlin + Jetpack Compose + Media3，数据落在应用私有目录，沿用桌面端同名 JSON schema。已实现六音源搜索、Media3 流式播放、媒体通知、三态播放页（封面 / 歌词 / 百科）、登录与网易云账号歌单只读同步、本地音乐、下载、音量均衡、Material 3 Expressive 界面与自动更新。
+原生 Android 客户端在 [`mobile/`](mobile/README.md)：Kotlin + Jetpack Compose + Media3，数据落在应用私有目录，沿用桌面端同名 JSON schema。已实现六音源搜索、Media3 流式播放、媒体通知、三态播放页（封面 / 歌词 / 百科）、登录与网易云账号创建 / 收藏歌单只读同步、本地音乐、下载、音量均衡、Material 3 Expressive 界面与自动更新。
 
 ```bash
 cd mobile

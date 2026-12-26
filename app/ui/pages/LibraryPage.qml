@@ -18,6 +18,78 @@ Item {
     property string exportTargetName: ""
     property string pendingExportFormat: "m3u8"
 
+    // 「网易云歌单」和「收藏的歌单」共用的远程歌单行；模型由各自 Repeater 注入。
+    Component {
+        id: remotePlaylistDelegate
+
+        Rectangle {
+            id: remoteDelegate
+            required property var modelData
+            Layout.fillWidth: true
+            Layout.preferredHeight: 46
+            radius: Theme.radiusSmall
+            color: library.selectedId === ("wy:" + modelData.id)
+                ? Theme.accentSoft
+                : (remoteMouse.containsMouse ? Theme.cardHover : "transparent")
+            Behavior on color { ColorAnimation { duration: Theme.durationFast } }
+
+            readonly property bool active: library.selectedId === ("wy:" + modelData.id)
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
+                spacing: 10
+
+                Item {
+                    Layout.preferredWidth: 28
+                    Layout.preferredHeight: 28
+                    Layout.alignment: Qt.AlignVCenter
+
+                    CoverArt {
+                        anchors.fill: parent
+                        radiusSize: Theme.radiusSmall
+                        source: modelData.cover
+                    }
+                    FluIcon {
+                        anchors.centerIn: parent
+                        visible: modelData.cover === ""
+                        iconSource: FluentIcons.Cloud
+                        iconSize: 13
+                        iconColor: remoteDelegate.active
+                            ? Theme.accentText : Theme.textSecondary
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+                    FluText {
+                        Layout.fillWidth: true
+                        text: modelData.name
+                        font.pixelSize: 12
+                        font.weight: remoteDelegate.active ? Font.DemiBold : Font.Normal
+                        color: remoteDelegate.active ? Theme.accent : Theme.textPrimary
+                        elide: Text.ElideRight
+                    }
+                    FluText {
+                        text: modelData.count + " 首"
+                        font.pixelSize: 10
+                        color: Theme.textTertiary
+                    }
+                }
+            }
+
+            MouseArea {
+                id: remoteMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: library.selectRemote(modelData.id, modelData.name)
+            }
+        }
+    }
+
     RowLayout {
         anchors.fill: parent
         anchors.margins: 24
@@ -231,72 +303,7 @@ Item {
 
                         Repeater {
                             model: library.remotePlaylists
-                            delegate: Rectangle {
-                                id: remoteDelegate
-                                required property var modelData
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 46
-                                radius: Theme.radiusSmall
-                                color: library.selectedId === ("wy:" + modelData.id)
-                                    ? Theme.accentSoft
-                                    : (remoteMouse.containsMouse ? Theme.cardHover : "transparent")
-                                Behavior on color { ColorAnimation { duration: Theme.durationFast } }
-
-                                readonly property bool active: library.selectedId === ("wy:" + modelData.id)
-
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 8
-                                    anchors.rightMargin: 8
-                                    spacing: 10
-
-                                    Item {
-                                        Layout.preferredWidth: 28
-                                        Layout.preferredHeight: 28
-                                        Layout.alignment: Qt.AlignVCenter
-
-                                        CoverArt {
-                                            anchors.fill: parent
-                                            radiusSize: Theme.radiusSmall
-                                            source: modelData.cover
-                                        }
-                                        FluIcon {
-                                            anchors.centerIn: parent
-                                            visible: modelData.cover === ""
-                                            iconSource: FluentIcons.Cloud
-                                            iconSize: 13
-                                            iconColor: remoteDelegate.active
-                                                ? Theme.accentText : Theme.textSecondary
-                                        }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 1
-                                        FluText {
-                                            Layout.fillWidth: true
-                                            text: modelData.name
-                                            font.pixelSize: 12
-                                            font.weight: remoteDelegate.active ? Font.DemiBold : Font.Normal
-                                            color: remoteDelegate.active ? Theme.accent : Theme.textPrimary
-                                            elide: Text.ElideRight
-                                        }
-                                        FluText {
-                                            text: modelData.count + " 首"
-                                            font.pixelSize: 10
-                                            color: Theme.textTertiary
-                                        }
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: remoteMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: library.selectRemote(modelData.id, modelData.name)
-                                }
-                            }
+                            delegate: remotePlaylistDelegate
                         }
 
                         FluText {
@@ -305,7 +312,38 @@ Item {
                             Layout.leftMargin: 6
                             Layout.rightMargin: 6
                             visible: account.loggedIn && library.remotePlaylists.length === 0
-                            text: "还没有同步到歌单"
+                            text: "还没有创建的歌单"
+                            font.pixelSize: 10
+                            color: Theme.textTertiary
+                            wrapMode: Text.WordWrap
+                        }
+
+                        // ── 收藏的歌单（订阅） ──────────────────
+                        FluText {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 12
+                            Layout.leftMargin: 4
+                            Layout.rightMargin: 4
+                            Layout.bottomMargin: 4
+                            visible: account.loggedIn
+                            text: "收藏的歌单"
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            color: Theme.textTertiary
+                        }
+
+                        Repeater {
+                            model: library.remoteSubscribedPlaylists
+                            delegate: remotePlaylistDelegate
+                        }
+
+                        FluText {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 4
+                            Layout.leftMargin: 6
+                            Layout.rightMargin: 6
+                            visible: account.loggedIn && library.remoteSubscribedPlaylists.length === 0
+                            text: "还没有收藏的歌单"
                             font.pixelSize: 10
                             color: Theme.textTertiary
                             wrapMode: Text.WordWrap
