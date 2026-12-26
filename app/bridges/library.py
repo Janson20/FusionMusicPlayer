@@ -364,6 +364,11 @@ class LibraryController(QObject):
 
     def _reload_tracks(self) -> None:
         pid = self._selected_id
+        if pid.startswith(self.REMOTE_PREFIX):
+            # 网易云歌单不在本地曲库里，不能按本地歌单 ID 去查（查不到就会把曲目清空）。
+            # 播放记录、收藏、本地歌单等变化都会触发刷新；远程歌单的曲目只由
+            # selectRemote / _on_remote_tracks 维护，这里保持当前模型不动。
+            return
         if pid == FAVORITES_ID:
             self._tracks_model.set_tracks(self._library.favorites())
         elif pid == HISTORY_ID:
