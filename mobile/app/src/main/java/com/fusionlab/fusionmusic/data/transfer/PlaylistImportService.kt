@@ -135,7 +135,7 @@ class PlaylistImportService(
             }
         }
         if (batch.isNotEmpty()) added += library.addManyToPlaylist(playlistId, batch.toList())
-        onProgress(ImportProgress(done, total, matched, missing, cancelled))
+        if (!onProgress(ImportProgress(done, total, matched, missing, cancelled))) cancelled = true
         ImportResult(playlistId, total, matched, missing, cancelled, added)
     }
 

@@ -1,12 +1,9 @@
 package com.fusionlab.fusionmusic.ui.album
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,9 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,9 +36,9 @@ import com.fusionlab.fusionmusic.ui.components.FusionCover
 import com.fusionlab.fusionmusic.ui.components.FusionDetailScaffold
 import com.fusionlab.fusionmusic.ui.components.FusionEmptyState
 import com.fusionlab.fusionmusic.ui.components.FusionErrorState
-import com.fusionlab.fusionmusic.ui.components.FusionLoadingState
 import com.fusionlab.fusionmusic.ui.components.FusionPageSurface
 import com.fusionlab.fusionmusic.ui.components.FusionSectionHeader
+import com.fusionlab.fusionmusic.ui.components.FusionTrackListSkeleton
 import com.fusionlab.fusionmusic.core.image.PreloadCovers
 import com.fusionlab.fusionmusic.core.image.PreloadTrackCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
@@ -90,7 +89,11 @@ fun AlbumScreen(
     FusionDetailScaffold(title = "专辑", onBack = onBack) { padding ->
         FusionPageSurface(modifier = Modifier.padding(padding)) {
             when {
-                loading && page == null -> FusionLoadingState(message = "正在读取专辑…")
+                loading && page == null -> FusionTrackListSkeleton(
+                    modifier = Modifier.fillMaxSize(),
+                    rows = 5,
+                    showHero = true
+                )
                 page == null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     FusionErrorState(message = error.ifBlank { "没有找到这张专辑的资料" }, onRetry = { reloadToken += 1 })
                 }
@@ -131,7 +134,13 @@ fun AlbumScreen(
                             item {
                                 FusionEmptyState(
                                     title = "专辑没有可播放的歌曲",
-                                    message = "曲目信息可能不完整，稍后重试或换一个音源搜索。"
+                                    message = "曲目信息可能不完整，稍后重试或换一个音源搜索。",
+                                    action = {
+                                        FilledTonalButton(onClick = { reloadToken += 1 }) {
+                                            Icon(FusionIcons.Refresh, contentDescription = null)
+                                            Text("重新加载", modifier = Modifier.padding(start = 8.dp))
+                                        }
+                                    }
                                 )
                             }
                         } else {
@@ -161,57 +170,64 @@ private fun AlbumHero(
     onArtistClick: () -> Unit,
     batchDownload: @Composable () -> Unit
 ) {
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalAlignment = Alignment.Top
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        FusionCover(
-            url = info.cover,
-            size = 112.dp,
-            shape = MaterialTheme.shapes.large,
-            contentDescription = info.name
-        )
-        Column(
-            modifier = Modifier.weight(1f).padding(start = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = info.name,
-                style = MaterialTheme.typography.titleLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+        Row(verticalAlignment = Alignment.Top) {
+            FusionCover(
+                url = info.cover,
+                size = 112.dp,
+                shape = MaterialTheme.shapes.large,
+                contentDescription = info.name
             )
-            if (info.artistNames.isNotBlank()) {
+            Column(
+                modifier = Modifier.weight(1f).padding(start = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
-                    text = info.artistNames,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable(onClick = onArtistClick)
-                )
-            }
-            val meta = listOf(info.typeText, info.publishText, info.company)
-                .filter { it.isNotBlank() }
-                .joinToString(" · ")
-            if (meta.isNotBlank()) {
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = info.name,
+                    style = MaterialTheme.typography.titleLarge,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Button(onClick = onPlayAll, enabled = tracks.isNotEmpty()) {
-                    Icon(FusionIcons.PlayArrow, contentDescription = null)
-                    Text("播放全部")
+                if (info.artistNames.isNotBlank()) {
+                    TextButton(
+                        onClick = onArtistClick,
+                        contentPadding = PaddingValues(0.dp)
+                    ) {
+                        Text(
+                            text = info.artistNames,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-                batchDownload()
+                val meta = listOf(info.typeText, info.publishText, info.company)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+                if (meta.isNotBlank()) {
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Button(onClick = onPlayAll, enabled = tracks.isNotEmpty()) {
+                Icon(FusionIcons.PlayArrow, contentDescription = null)
+                Text("播放全部", modifier = Modifier.padding(start = 8.dp))
+            }
+            batchDownload()
         }
     }
 }

@@ -37,7 +37,8 @@ private val BodyMediumStyle = fusionTextStyle(14, 20, FontWeight.Normal)
 private val BodySmallStyle = fusionTextStyle(12, 16, FontWeight.Normal)
 private val LabelLargeStyle = fusionTextStyle(14, 20, FontWeight.Medium)
 private val LabelMediumStyle = fusionTextStyle(12, 16, FontWeight.Medium)
-private val LabelSmallStyle = fusionTextStyle(11, 16, FontWeight.Medium)
+// 辅助信息下限 12sp：11sp 在中文小屏上会明显发虚。
+private val LabelSmallStyle = fusionTextStyle(12, 16, FontWeight.Medium)
 
 val FusionTypography = Typography(
     displayLarge = DisplayLargeStyle,

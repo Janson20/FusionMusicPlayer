@@ -2,15 +2,16 @@ package com.fusionlab.fusionmusic.ui.components
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -20,8 +21,8 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,11 +36,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fusionlab.fusionmusic.core.model.Track
-import com.fusionlab.fusionmusic.ui.navigation.LocalCatalogNavigator
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 import com.fusionlab.fusionmusic.ui.navigation.LocalPlayerNavigator
 import com.fusionlab.fusionmusic.ui.theme.FusionDimens
-import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
+/**
+ * 曲目行只保留三个关键信息：曲名与状态角标、歌手与专辑（一行省略）、时长/音源；
+ * 完整字段和低频操作放进点击后的底部操作面板，避免行内再嵌套小字号可点文本。
+ */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun TrackRow(
@@ -51,6 +55,7 @@ fun TrackRow(
     showAlbum: Boolean = true,
     showSource: Boolean = true,
     showReason: Boolean = false,
+    showActions: Boolean = true,
     onPlay: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     onPlayNext: () -> Unit = {},
@@ -62,14 +67,15 @@ fun TrackRow(
     onRematch: (() -> Unit)? = null
 ) {
     var sheetOpen by remember { mutableStateOf(false) }
-    val catalog = LocalCatalogNavigator.current
     val playerNavigator = LocalPlayerNavigator.current
-    val singer = track.singer.substringBefore("、").substringBefore("/").substringBefore("&").trim()
-        .ifBlank { track.singer }
-    val background = when {
-        selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-        else -> Color.Transparent
+    val background = if (selected) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+    } else {
+        Color.Transparent
     }
+    val detail = listOf(track.singer.ifBlank { "未知歌手" }, track.album.takeIf { showAlbum && it.isNotBlank() })
+        .filterNotNull()
+        .joinToString(" · ")
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -84,8 +90,8 @@ fun TrackRow(
                     onLongClick = onLongClick,
                     onLongClickLabel = if (onLongClick != null) "选择歌曲" else null
                 )
-                .heightIn(min = FusionDimens.listRowMinHeight)
-                .padding(start = 16.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+                .heightIn(min = 68.dp)
+                .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             FusionCover(
@@ -95,9 +101,8 @@ fun TrackRow(
                 contentDescription = null
             )
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 12.dp, end = 4.dp)
+                modifier = Modifier.weight(1f).padding(start = 12.dp, end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -107,106 +112,62 @@ fun TrackRow(
                     Text(
                         text = track.displayName,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = if (active) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
+                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     if (track.vip) FusionVipBadge()
-                    // 歌单导入没匹配上的占位曲目：用现有的信息胶囊配色，不引入新角标体系
                     if (track.missing) FusionInfoPill("未匹配")
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = track.singer.ifBlank { "未知歌手" },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .then(
-                                if (catalog != null && singer.isNotBlank()) {
-                                    Modifier.clickable { catalog.openArtist("", singer) }
-                                } else {
-                                    Modifier
-                                }
-                            )
-                    )
-                    if (showAlbum && track.album.isNotBlank()) {
-                        Text(
-                            text = "·",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                        Text(
-                            text = track.album,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .then(
-                                    if (catalog != null) {
-                                        Modifier.clickable {
-                                            catalog.openAlbum(
-                                                if (track.source == "wy") track.albumId else "",
-                                                track.album,
-                                                singer
-                                            )
-                                        }
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                        )
-                    }
-                }
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 if (showReason && track.reason.isNotBlank()) {
                     Text(
                         text = track.reason,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (showSource) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = if (track.isLocal) "本地" else track.sourceText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = track.durationText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
             }
-            if (!showSource) {
+            Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = track.durationText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(end = 2.dp)
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (showSource) {
+                    Text(
+                        text = if (track.isLocal) "本地" else track.sourceText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
             }
-            IconButton(
-                onClick = { sheetOpen = true },
-                modifier = Modifier.size(FusionDimens.touchTarget)
-            ) {
-                Icon(FusionIcons.MoreVert, contentDescription = "更多操作")
+            if (showActions) {
+                IconButton(
+                    onClick = { sheetOpen = true },
+                    modifier = Modifier.size(FusionDimens.touchTarget)
+                ) {
+                    Icon(FusionIcons.MoreVert, contentDescription = "更多操作")
+                }
+            } else if (selected) {
+                Icon(
+                    imageVector = FusionIcons.Check,
+                    contentDescription = "已选择",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 12.dp).size(24.dp)
+                )
+            } else {
+                Spacer(modifier = Modifier.width(8.dp))
             }
         }
         HorizontalDivider(
@@ -251,9 +212,7 @@ private fun TrackActionsSheet(
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             FusionCover(
@@ -262,11 +221,7 @@ private fun TrackActionsSheet(
                 shape = MaterialTheme.shapes.small,
                 contentDescription = null
             )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 14.dp)
-            ) {
+            Column(modifier = Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(
                     text = track.name,
                     style = MaterialTheme.typography.titleMedium,
@@ -274,7 +229,19 @@ private fun TrackActionsSheet(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = track.singer,
+                    text = track.singer.ifBlank { "未知歌手" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val meta = listOf(
+                    if (track.isLocal) "本地" else track.sourceText,
+                    track.album,
+                    track.durationText
+                ).filter { it.isNotBlank() }.joinToString(" · ")
+                Text(
+                    text = meta,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -314,7 +281,7 @@ private fun TrackActionsSheet(
                 onRematch()
             }
         }
-        androidx.compose.foundation.layout.Spacer(modifier = Modifier.size(12.dp))
+        Spacer(modifier = Modifier.size(12.dp))
     }
 }
 

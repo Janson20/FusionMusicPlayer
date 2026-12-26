@@ -1,5 +1,6 @@
 package com.fusionlab.fusionmusic.core.util
 
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -7,6 +8,7 @@ import kotlinx.serialization.json.JsonElement
 import java.io.File
 import java.io.FileOutputStream
 
+@OptIn(ExperimentalSerializationApi::class)
 object JsonFiles {
     val pretty: Json = Json {
         prettyPrint = true

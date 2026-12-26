@@ -81,7 +81,11 @@ object CoverImages {
     fun clear(context: Context) {
         val loader = runCatching { Coil.imageLoader(context) }.getOrNull() ?: return
         loader.memoryCache?.clear()
-        runCatching { loader.diskCache?.clear() }
+        // 磁盘缓存清理是 best-effort：系统缓存目录不可写时不阻断设置页其余清理。
+        try {
+            loader.diskCache?.clear()
+        } catch (_: Exception) {
+        }
     }
 
     /**

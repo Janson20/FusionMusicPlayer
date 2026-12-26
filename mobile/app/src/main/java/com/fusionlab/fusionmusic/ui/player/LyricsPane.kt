@@ -79,7 +79,11 @@ private fun LyricLineView(
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Text(
             text = lyricText(line, if (current) progress else -1.0, primary, idle),
-            fontSize = if (current) (baseFontSize.value + 2f).sp else (baseFontSize.value - 2f).sp,
+            fontSize = if (current) {
+                (baseFontSize.value + 2f).sp
+            } else {
+                (baseFontSize.value - 2f).coerceAtLeast(12f).sp
+            },
             fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
             textAlign = when (alignment) {
                 "left" -> TextAlign.Left

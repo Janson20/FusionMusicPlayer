@@ -64,10 +64,8 @@ class CatalogCache {
         synchronized(playlistLock) {
             playlistCache[id] = CachedContent(content)
             while (playlistCache.size > MAX_PLAYLISTS) {
-                val iterator = playlistCache.entries.iterator()
-                if (!iterator.hasNext()) break
-                iterator.next()
-                iterator.remove()
+                val oldest = playlistCache.entries.firstOrNull() ?: break
+                playlistCache.remove(oldest.key)
             }
         }
     }

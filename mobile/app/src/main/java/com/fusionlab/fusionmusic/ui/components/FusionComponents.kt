@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -20,17 +23,17 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -104,9 +107,6 @@ fun FusionScreenHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             actions()
-            IconButton(onClick = LocalOpenSettings.current) {
-                Icon(FusionIcons.Settings, contentDescription = "设置")
-            }
         }
     }
 }
@@ -179,7 +179,7 @@ fun FusionPageSurface(
         color = MaterialTheme.colorScheme.surface.withAlphaSafely(
             if (chrome.hasBackgroundImage) 0.92f else 1f
         ),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Box(modifier = Modifier.fillMaxSize(), content = content)
@@ -281,7 +281,7 @@ fun FusionErrorState(
         )
         if (onRetry != null) {
             Spacer(modifier = Modifier.size(12.dp))
-            androidx.compose.material3.TextButton(onClick = onRetry) {
+            FilledTonalButton(onClick = onRetry) {
                 Icon(FusionIcons.Refresh, contentDescription = null)
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("重试")
@@ -290,25 +290,35 @@ fun FusionErrorState(
     }
 }
 
+/** 列表保留旧内容时的局部错误条：说明哪儿失败，并给出单一重试入口。 */
 @Composable
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-fun FusionLoadingState(
-    modifier: Modifier = Modifier,
-    message: String = "正在加载…"
+fun FusionInlineError(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 48.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    Surface(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer
     ) {
-        LoadingIndicator()
-        Spacer(modifier = Modifier.size(14.dp))
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f).padding(vertical = 8.dp)
+            )
+            TextButton(
+                onClick = onRetry,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)
+            ) {
+                Text("重试")
+            }
+        }
     }
 }
 
@@ -359,12 +369,13 @@ fun FusionCover(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FusionSelectionBar(
     count: Int,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
-    actions: @Composable RowScope.() -> Unit
+    actions: @Composable FlowRowScope.() -> Unit
 ) {
     Surface(
         modifier = modifier
@@ -376,22 +387,27 @@ fun FusionSelectionBar(
         tonalElevation = 0.dp,
         shadowElevation = 2.dp
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onClear) {
-                Icon(FusionIcons.Close, contentDescription = "取消选择")
+        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onClear) {
+                    Icon(FusionIcons.Close, contentDescription = "取消选择")
+                }
+                Text(
+                    text = "已选 " + count + " 首",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f)
+                )
             }
-            Text(
-                text = "已选 " + count + " 首",
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.weight(1f)
-            )
-            actions()
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                actions()
+            }
         }
     }
 }
@@ -432,7 +448,7 @@ fun FusionVipBadge(
     val gold = if (dark) Color(0xFFFFC857) else Color(0xFF8A5A00)
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(percent = 50),
+        shape = MaterialTheme.shapes.extraLarge,
         color = gold.copy(alpha = if (dark) 0.18f else 0.10f),
         contentColor = gold
     ) {

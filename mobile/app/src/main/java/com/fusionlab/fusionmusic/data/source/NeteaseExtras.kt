@@ -159,7 +159,7 @@ class NeteaseExtras(private val source: NeteaseSource) {
             val response = source.eapi(path, JsonObject(emptyMap())) ?: continue
             if (response.int("code") != 200) continue
             val data = response.obj("data") ?: response.obj("result")
-            val items = data?.array("hots") ?: (data as? JsonArray)
+            val items = data?.array("hots")
             if (items == null) continue
             val out = items.mapNotNull { element ->
                 val item = element as? JsonObject ?: return@mapNotNull null

@@ -64,7 +64,7 @@ fun AddToPlaylistDialog(
             )
             if (playlists.isEmpty()) {
                 Text(
-                    text = "还没有自建歌单，请先在「我的」里创建。",
+                    text = "还没有自建歌单，请先在「音乐库 → 歌单」里创建。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)

@@ -1,8 +1,7 @@
 package com.fusionlab.fusionmusic.ui.theme
 
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.expressiveLightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 
@@ -142,8 +141,9 @@ internal fun fusionColorScheme(accent: Color, darkTheme: Boolean): ColorScheme {
     val fixedRoles = fixedRolePalettes[accent.toArgb() or 0xFF000000.toInt()]
         ?: fixedRolePalettes.getValue(FusionPurple.toArgb() or 0xFF000000.toInt())
     fun fixed(index: Int): Color = Color(fixedRoles[index])
-    return if (darkTheme) {
-        darkColorScheme(
+    // 1.5.0 只公开了 expressiveLightColorScheme；深色主题仍由下方完整色板覆盖所有角色。
+    val base = expressiveLightColorScheme()
+    return base.copy(
             primary = color(0),
             onPrimary = color(1),
             primaryContainer = color(2),
@@ -192,57 +192,5 @@ internal fun fusionColorScheme(accent: Color, darkTheme: Boolean): ColorScheme {
             tertiaryFixedDim = fixed(9),
             onTertiaryFixed = fixed(10),
             onTertiaryFixedVariant = fixed(11)
-        )
-    } else {
-        lightColorScheme(
-            primary = color(0),
-            onPrimary = color(1),
-            primaryContainer = color(2),
-            onPrimaryContainer = color(3),
-            inversePrimary = color(4),
-            secondary = color(5),
-            onSecondary = color(6),
-            secondaryContainer = color(7),
-            onSecondaryContainer = color(8),
-            tertiary = color(9),
-            onTertiary = color(10),
-            tertiaryContainer = color(11),
-            onTertiaryContainer = color(12),
-            background = color(13),
-            onBackground = color(14),
-            surface = color(15),
-            onSurface = color(16),
-            surfaceVariant = color(17),
-            onSurfaceVariant = color(18),
-            surfaceTint = color(19),
-            inverseSurface = color(20),
-            inverseOnSurface = color(21),
-            error = color(22),
-            onError = color(23),
-            errorContainer = color(24),
-            onErrorContainer = color(25),
-            outline = color(26),
-            outlineVariant = color(27),
-            scrim = color(28),
-            surfaceBright = color(29),
-            surfaceDim = color(30),
-            surfaceContainerLowest = color(31),
-            surfaceContainerLow = color(32),
-            surfaceContainer = color(33),
-            surfaceContainerHigh = color(34),
-            surfaceContainerHighest = color(35),
-            primaryFixed = fixed(0),
-            primaryFixedDim = fixed(1),
-            onPrimaryFixed = fixed(2),
-            onPrimaryFixedVariant = fixed(3),
-            secondaryFixed = fixed(4),
-            secondaryFixedDim = fixed(5),
-            onSecondaryFixed = fixed(6),
-            onSecondaryFixedVariant = fixed(7),
-            tertiaryFixed = fixed(8),
-            tertiaryFixedDim = fixed(9),
-            onTertiaryFixed = fixed(10),
-            onTertiaryFixedVariant = fixed(11)
-        )
-    }
+    )
 }

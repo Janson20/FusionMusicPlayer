@@ -12,13 +12,13 @@ enum class TopDestination(
     val selectedIcon: ImageVector
 ) {
     DISCOVER("discover", R.string.nav_discover, FusionIcons.Explore, FusionIcons.ExploreFill),
-    ROAM("roam", R.string.nav_roam, FusionIcons.Radio, FusionIcons.RadioFill),
     SEARCH("search", R.string.nav_search, FusionIcons.Search, FusionIcons.SearchFill),
     LIBRARY("library", R.string.nav_library, FusionIcons.LibraryMusic, FusionIcons.LibraryMusicFill),
     DOWNLOADS("downloads", R.string.nav_downloads, FusionIcons.Download, FusionIcons.DownloadFill)
 }
 
 object Routes {
+    const val ROAM = "roam"
     const val NOW_PLAYING = "now_playing"
     const val SETTINGS = "settings"
     const val LOGIN = "login"

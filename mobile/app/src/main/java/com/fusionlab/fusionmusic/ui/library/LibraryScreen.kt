@@ -11,12 +11,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -24,9 +31,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,29 +44,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fusionlab.fusionmusic.AppContainer
-import com.fusionlab.fusionmusic.core.model.Track
 import com.fusionlab.fusionmusic.data.store.LibraryStore
 import com.fusionlab.fusionmusic.data.store.Playlist
 import com.fusionlab.fusionmusic.playback.PlaybackController
 import com.fusionlab.fusionmusic.ui.components.FusionEmptyState
 import com.fusionlab.fusionmusic.ui.components.FusionPageSurface
 import com.fusionlab.fusionmusic.ui.components.FusionScreenHeader
+import com.fusionlab.fusionmusic.ui.components.LocalOpenSettings
 import com.fusionlab.fusionmusic.ui.download.BatchDownloadButton
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 import com.fusionlab.fusionmusic.ui.local.LocalLibraryTab
 import com.fusionlab.fusionmusic.ui.theme.LocalFusionChrome
 import com.fusionlab.fusionmusic.ui.theme.withAlphaSafely
-import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
 private const val TAB_FAVORITES = 0
 private const val TAB_HISTORY = 1
 private const val TAB_PLAYLISTS = 2
 private const val TAB_LOCAL = 3
+private val LIBRARY_TABS = listOf("收藏", "历史", "歌单", "本地")
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun LibraryScreen(container: AppContainer) {
+fun LibraryScreen(container: AppContainer, onBrowse: () -> Unit) {
     val library = container.library
+    val openSettings = LocalOpenSettings.current
     var tab by rememberSaveable { mutableStateOf(TAB_FAVORITES) }
     var favorites by remember { mutableStateOf(library.favorites()) }
     var history by remember { mutableStateOf(library.history()) }
@@ -111,9 +119,7 @@ fun LibraryScreen(container: AppContainer) {
         )
     }
 
-    BackHandler(enabled = selectedPlaylist != null) {
-        selectedPlaylist = null
-    }
+    BackHandler(enabled = selectedPlaylist != null) { selectedPlaylist = null }
 
     if (deleteTarget != null) {
         AlertDialog(
@@ -121,11 +127,14 @@ fun LibraryScreen(container: AppContainer) {
             title = { Text("删除歌单") },
             text = { Text("确定删除「" + (deleteTarget?.name ?: "") + "」？歌曲不会从本地文件中删除。") },
             confirmButton = {
-                TextButton(onClick = {
-                    deleteTarget?.let { library.deletePlaylist(it.id) }
-                    deleteTarget = null
-                    selectedPlaylist = null
-                }) { Text("删除") }
+                TextButton(
+                    onClick = {
+                        deleteTarget?.let { library.deletePlaylist(it.id) }
+                        deleteTarget = null
+                        selectedPlaylist = null
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) { Text("删除") }
             },
             dismissButton = {
                 TextButton(onClick = { deleteTarget = null }) { Text("取消") }
@@ -149,59 +158,70 @@ fun LibraryScreen(container: AppContainer) {
 
     Column(modifier = Modifier.fillMaxSize()) {
         FusionScreenHeader(
-            title = "我的音乐",
+            title = "音乐库",
             subtitle = "收藏、历史、歌单与本地文件",
             actions = {
-                if (tab == TAB_PLAYLISTS) {
-                    IconButton(onClick = { newPlaylistDialog = true }) {
-                        Icon(FusionIcons.Add, contentDescription = "新建歌单")
-                    }
+                IconButton(onClick = openSettings) {
+                    Icon(FusionIcons.Settings, contentDescription = "设置")
                 }
             }
         )
         FusionPageSurface(modifier = Modifier.weight(1f)) {
             Column(modifier = Modifier.fillMaxSize()) {
-                PrimaryTabRow(
-                    selectedTabIndex = tab,
-                    containerColor = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    divider = {}
-                ) {
-                    listOf("收藏", "历史", "歌单", "本地").forEachIndexed { index, label ->
-                        Tab(
-                            selected = tab == index,
-                            onClick = { tab = index },
-                            text = { Text(label, style = MaterialTheme.typography.labelLarge) }
-                        )
+                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    ButtonGroup(
+                        overflowIndicator = { state -> ButtonGroupDefaults.OverflowIndicator(state) },
+                        // 放宽 minWidth：窄屏或大字号时多余项进入溢出菜单，不触发 tight 约束闪退。
+                        modifier = Modifier.wrapContentWidth(Alignment.Start)
+                    ) {
+                        LIBRARY_TABS.forEachIndexed { index, label ->
+                            toggleableItem(
+                                checked = tab == index,
+                                label = label,
+                                onCheckedChange = { tab = index }
+                            )
+                        }
                     }
                 }
                 Box(modifier = Modifier.weight(1f)) {
                     when (tab) {
-                    TAB_FAVORITES -> LibraryTrackList(
-                        container = container,
-                        tracks = favorites,
-                        emptyTitle = "还没有收藏的歌曲",
-                        emptyMessage = "在歌曲菜单或播放页点收藏，喜欢的歌会出现在这里。",
-                        emptyIcon = FusionIcons.Favorite,
-                        playlistId = LibraryStore.FAVORITES_ID
-                    )
-                    TAB_HISTORY -> LibraryTrackList(
-                        container = container,
-                        tracks = history,
-                        emptyTitle = "还没有播放记录",
-                        emptyMessage = "开始播放后，最近听过的歌曲会按时间出现在这里。",
-                        emptyIcon = FusionIcons.History
-                    )
-                    TAB_PLAYLISTS -> PlaylistList(
-                        container = container,
-                        playlists = playlists,
-                        onOpen = { selectedPlaylist = it },
-                        onDelete = { deleteTarget = it },
-                        onCreate = { newPlaylistDialog = true },
-                        onImport = { transfer = PlaylistTransferRequest.Import(it) },
-                        onExport = { transfer = PlaylistTransferRequest.Export(it) }
-                    )
-                    else -> LocalLibraryTab(container)
+                        TAB_FAVORITES -> LibraryTrackList(
+                            container = container,
+                            tracks = favorites,
+                            emptyTitle = "还没有收藏的歌曲",
+                            emptyMessage = "在歌曲菜单或播放页点收藏，喜欢的歌会出现在这里。",
+                            emptyIcon = FusionIcons.Favorite,
+                            emptyAction = {
+                                FilledTonalButton(onClick = onBrowse) {
+                                    Icon(FusionIcons.Search, contentDescription = null)
+                                    Text("去搜索歌曲", modifier = Modifier.padding(start = 8.dp))
+                                }
+                            },
+                            playlistId = LibraryStore.FAVORITES_ID
+                        )
+                        TAB_HISTORY -> LibraryTrackList(
+                            container = container,
+                            tracks = history,
+                            emptyTitle = "还没有播放记录",
+                            emptyMessage = "开始播放后，最近听过的歌曲会按时间出现在这里。",
+                            emptyIcon = FusionIcons.History,
+                            emptyAction = {
+                                FilledTonalButton(onClick = onBrowse) {
+                                    Icon(FusionIcons.Search, contentDescription = null)
+                                    Text("去搜索歌曲", modifier = Modifier.padding(start = 8.dp))
+                                }
+                            }
+                        )
+                        TAB_PLAYLISTS -> PlaylistList(
+                            container = container,
+                            playlists = playlists,
+                            onOpen = { selectedPlaylist = it },
+                            onDelete = { deleteTarget = it },
+                            onCreate = { newPlaylistDialog = true },
+                            onImport = { transfer = PlaylistTransferRequest.Import(it) },
+                            onExport = { transfer = PlaylistTransferRequest.Export(it) }
+                        )
+                        else -> LocalLibraryTab(container)
                     }
                 }
             }
@@ -220,17 +240,17 @@ private fun PlaylistList(
     onExport: (Playlist) -> Unit
 ) {
     if (playlists.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             FusionEmptyState(
                 title = "还没有自建歌单",
                 message = "把喜欢的歌曲收进一个歌单，之后可以按场景播放。",
-                icon = FusionIcons.LibraryMusic
-            )
-            ExtendedFloatingActionButton(
-                onClick = onCreate,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
-                icon = { Icon(FusionIcons.Add, contentDescription = null) },
-                text = { Text("新建歌单") }
+                icon = FusionIcons.LibraryMusic,
+                action = {
+                    FilledTonalButton(onClick = onCreate) {
+                        Icon(FusionIcons.Add, contentDescription = null)
+                        Text("新建歌单", modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
             )
         }
         return
@@ -266,29 +286,20 @@ private fun PlaylistList(
                                 expanded = menuFor == playlist.id,
                                 onDismissRequest = { menuFor = null }
                             ) {
+                                DropdownMenuItem(text = { Text("打开") }, onClick = {
+                                    menuFor = null
+                                    onOpen(playlist)
+                                })
+                                DropdownMenuItem(text = { Text("导入歌单…") }, onClick = {
+                                    menuFor = null
+                                    onImport(playlist)
+                                })
+                                DropdownMenuItem(text = { Text("导出歌单…") }, onClick = {
+                                    menuFor = null
+                                    onExport(playlist)
+                                })
                                 DropdownMenuItem(
-                                    text = { Text("打开") },
-                                    onClick = {
-                                        menuFor = null
-                                        onOpen(playlist)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("导入歌单…") },
-                                    onClick = {
-                                        menuFor = null
-                                        onImport(playlist)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("导出歌单…") },
-                                    onClick = {
-                                        menuFor = null
-                                        onExport(playlist)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("删除") },
+                                    text = { Text("删除", color = MaterialTheme.colorScheme.error) },
                                     onClick = {
                                         menuFor = null
                                         onDelete(playlist)
@@ -297,9 +308,7 @@ private fun PlaylistList(
                             }
                         }
                     },
-                    colors = ListItemDefaults.colors(
-                        containerColor = Color.Transparent
-                    ),
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
                     content = { Text(playlist.name) }
                 )
@@ -328,29 +337,34 @@ private fun PlaylistDetail(
         Surface(
             color = MaterialTheme.colorScheme.surface.withAlphaSafely(maxOf(chrome.topBarAlpha, 0.68f))
         ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(FusionIcons.ArrowBack, contentDescription = "返回")
+            Row(
+                modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(FusionIcons.ArrowBack, contentDescription = "返回")
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = playlist.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = tracks.size.toString() + " 首",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = { onDelete(playlist) }) {
+                    Icon(
+                        FusionIcons.Delete,
+                        contentDescription = "删除歌单",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = playlist.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1
-                )
-                Text(
-                    text = tracks.size.toString() + " 首",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(onClick = { onDelete(playlist) }) {
-                Icon(FusionIcons.Delete, contentDescription = "删除歌单")
-            }
-        }
         }
         FusionPageSurface(modifier = Modifier.weight(1f)) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -358,10 +372,7 @@ private fun PlaylistDetail(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.primaryContainer
-                    ) {
+                    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
                         Icon(
                             FusionIcons.PlaylistPlay,
                             contentDescription = null,
@@ -372,7 +383,8 @@ private fun PlaylistDetail(
                         Text(
                             text = playlist.name,
                             style = MaterialTheme.typography.titleLarge,
-                            maxLines = 2
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = tracks.size.toString() + " 首 · 自建歌单",
@@ -382,20 +394,18 @@ private fun PlaylistDetail(
                     }
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(
+                    FilledTonalButton(
                         onClick = {
-                            if (tracks.isNotEmpty()) {
-                                PlaybackController.playTracks(context, tracks, 0)
-                            }
+                            if (tracks.isNotEmpty()) PlaybackController.playTracks(context, tracks, 0)
                         },
                         enabled = tracks.isNotEmpty()
                     ) {
                         Icon(FusionIcons.PlayArrow, contentDescription = null)
-                        Text("播放全部")
+                        Text("播放全部", modifier = Modifier.padding(start = 8.dp))
                     }
                     BatchDownloadButton(container, tracks)
                 }
@@ -406,6 +416,9 @@ private fun PlaylistDetail(
                         emptyTitle = "歌单是空的",
                         emptyMessage = "在歌曲的更多菜单里选择加入歌单，就能把歌曲放进来。",
                         emptyIcon = FusionIcons.PlaylistPlay,
+                        emptyAction = {
+                            TextButton(onClick = onBack) { Text("返回音乐库") }
+                        },
                         playlistId = playlist.id
                     )
                 }

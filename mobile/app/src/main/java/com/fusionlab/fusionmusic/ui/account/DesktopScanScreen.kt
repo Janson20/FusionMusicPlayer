@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -217,7 +216,7 @@ fun DesktopScanScreen(
                             .weight(1f)
                             .fillMaxWidth()
                             .padding(16.dp)
-                            .clip(RoundedCornerShape(28.dp))
+                            .clip(MaterialTheme.shapes.extraLarge)
                             .background(Color.Black)
                     ) {
                         QrCameraPreview(
@@ -229,7 +228,7 @@ fun DesktopScanScreen(
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .size(248.dp)
-                                .border(2.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(24.dp))
+                                .border(2.dp, Color.White.copy(alpha = 0.9f), MaterialTheme.shapes.largeIncreased)
                         )
                         Surface(
                             modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp),

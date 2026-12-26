@@ -156,12 +156,12 @@ class AccountRepository(
                 userId = profile?.userId ?: (payload["user_id"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L),
                 vipLabel = vipLabel(profile, payload),
                 vipDetail = vipDetail(profile, payload),
-                isSvip = profile?.isSvip ?: payload?.get("is_svip")?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false,
-                hasBlackVip = profile?.hasBlackVip ?: payload?.get("has_black_vip")?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false,
+                isSvip = profile?.isSvip ?: payload["is_svip"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false,
+                hasBlackVip = profile?.hasBlackVip ?: payload["has_black_vip"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false,
                 hasMusicPackage = profile?.hasMusicPackage
-                    ?: payload?.get("has_music_package")?.jsonPrimitive?.content?.toBooleanStrictOrNull()
+                    ?: payload["has_music_package"]?.jsonPrimitive?.content?.toBooleanStrictOrNull()
                     ?: false,
-                vipSource = profile?.vipSource ?: payload?.get("vip_source")?.jsonPrimitive?.content.orEmpty(),
+                vipSource = profile?.vipSource ?: payload["vip_source"]?.jsonPrimitive?.content.orEmpty(),
                 daysLeft = daysLeft(expiresAt),
                 portable = vault.portable(),
                 keySource = vault.keySource()

@@ -115,7 +115,7 @@ class CredentialVault(
             }
             return true
         } catch (error: Exception) {
-            firstFailure?.let { error.addSuppressed(it) }
+            error.addSuppressed(firstFailure)
             throw VaultException("凭据加密保存失败（Keystore 与便携密钥均不可用）", error)
         }
     }
@@ -170,10 +170,10 @@ class CredentialVault(
     fun keyUsable(): Boolean = try {
         if (portable()) {
             readPortableKey()
+            true
         } else {
             keystoreKey(false) != null
         }
-        true
     } catch (_: Exception) {
         false
     }

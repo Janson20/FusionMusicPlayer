@@ -12,6 +12,7 @@ import com.fusionlab.fusionmusic.data.source.NeteaseExtras
 import com.fusionlab.fusionmusic.data.source.NeteaseSource
 import com.fusionlab.fusionmusic.data.source.SearchGroup
 import com.fusionlab.fusionmusic.data.source.SourceRegistry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -23,10 +24,13 @@ class SearchViewModel(
     private val config: ConfigRepository
 ) : ViewModel() {
     var query by mutableStateOf("")
+    var submittedKeyword by mutableStateOf("")
+    var inputError by mutableStateOf<String?>(null)
     var loading by mutableStateOf(false)
     var groups by mutableStateOf<List<SearchGroup>>(emptyList())
     var selectedSource by mutableStateOf("all")
     var error by mutableStateOf<String?>(null)
+    var failedSources by mutableStateOf<List<String>>(emptyList())
     var suggestions by mutableStateOf<List<String>>(emptyList())
     var history by mutableStateOf(config.getStringList("search_history").take(12))
     private var job: Job? = null
@@ -34,6 +38,12 @@ class SearchViewModel(
 
     fun onQueryChange(value: String) {
         query = value
+        inputError = null
+        if (loading) {
+            job?.cancel()
+            loading = false
+        }
+        if (value.trim() != submittedKeyword) submittedKeyword = ""
         suggestJob?.cancel()
         if (value.isBlank()) {
             suggestions = emptyList()
@@ -46,6 +56,8 @@ class SearchViewModel(
                 withContext(Dispatchers.IO) {
                     NeteaseExtras(source).searchSuggest(value.trim(), 8)
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 emptyList()
             }
@@ -56,26 +68,41 @@ class SearchViewModel(
     fun search() {
         val keyword = query.trim()
         if (keyword.isEmpty()) {
-            error = "请输入搜索关键词"
+            inputError = "请输入搜索关键词"
             return
         }
+        inputError = null
         remember(keyword)
         suggestJob?.cancel()
         suggestions = emptyList()
         job?.cancel()
         loading = true
         error = null
+        failedSources = emptyList()
         job = viewModelScope.launch {
-            val result = try {
-                sources.searchAll(keyword, page = 1, limit = 20)
+            val outcome = try {
+                sources.searchWithReport(keyword, page = 1, limit = 20)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
-                emptyList()
+                null
             }
-            groups = result
+            groups = outcome?.groups ?: emptyList()
+            failedSources = outcome?.failedSources ?: emptyList()
+            error = when {
+                outcome == null -> "搜索失败，请检查网络后重试"
+                outcome.groups.isEmpty() && outcome.failedSources.isNotEmpty() && outcome.succeededSources.isEmpty() ->
+                    "搜索失败，请检查网络后重试"
+                else -> null
+            }
+            submittedKeyword = keyword
             loading = false
             selectedSource = "all"
-            if (result.isEmpty()) error = "没有找到「" + keyword + "」的相关结果"
         }
+    }
+
+    fun clearFilter() {
+        selectedSource = "all"
     }
 
     fun clearHistory() {
@@ -98,7 +125,7 @@ class SearchViewModel(
     }
 
     fun tabs(): List<Pair<String, String>> {
-        val tabs = mutableListOf("all" to "全部")
+        val tabs = mutableListOf("all" to "全部音源")
         val metaById = SourceRegistryMeta.SOURCE_META.associateBy { it.id }
         for (id in sources.priorityIds()) {
             if (groups.any { it.source == id }) tabs.add(id to (metaById[id]?.short ?: id))

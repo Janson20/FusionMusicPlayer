@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,8 +76,9 @@ fun NowPlayingScreen(
     var wikiLoading by remember { mutableStateOf(false) }
     var wikiRows by remember { mutableStateOf<List<WikiRow>>(emptyList()) }
     var wikiError by remember { mutableStateOf("") }
+    var wikiReloadToken by remember { mutableStateOf(0) }
 
-    LaunchedEffect(page, track?.uid) {
+    LaunchedEffect(page, track?.uid, wikiReloadToken) {
         if (page != PAGE_WIKI || track == null) return@LaunchedEffect
         wikiLoading = true
         wikiRows = emptyList()
@@ -98,7 +99,7 @@ fun NowPlayingScreen(
             }
         }
         wikiRows = pageData?.rows ?: emptyList()
-        wikiError = if (wikiRows.isEmpty()) "网易云的曲库里没有这首歌的百科" else ""
+        wikiError = if (wikiRows.isEmpty()) "没有找到这首歌的百科资料。" else ""
         wikiLoading = false
     }
 
@@ -121,17 +122,16 @@ fun NowPlayingScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
             PlayerTopBar(
-                muted = muted,
                 hasTrack = track != null,
                 onBack = onBack,
-                onQueue = onQueue,
-                onMute = { PlaybackController.toggleMute(context) }
+                onQueue = onQueue
             )
             if (track == null) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     FusionEmptyState(
                         title = "还没有在播放的歌曲",
-                        message = "从发现、搜索或我的音乐里选一首歌开始播放。"
+                        message = "从发现、搜索或音乐库里选一首歌开始播放。",
+                        action = { FilledTonalButton(onClick = onBack) { Text("返回选歌") } }
                     )
                 }
                 return@Column
@@ -166,6 +166,7 @@ fun NowPlayingScreen(
                                 wikiLoading = wikiLoading,
                                 wikiRows = wikiRows,
                                 wikiError = wikiError,
+                                onWikiRetry = { wikiReloadToken += 1 },
                                 onOpenCover = null,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -199,6 +200,7 @@ fun NowPlayingScreen(
                             wikiLoading = wikiLoading,
                             wikiRows = wikiRows,
                             wikiError = wikiError,
+                            onWikiRetry = { wikiReloadToken += 1 },
                             onOpenCover = { page = PAGE_COVER },
                             modifier = Modifier.fillMaxSize()
                         )
@@ -209,6 +211,7 @@ fun NowPlayingScreen(
             PlayerControls(
                 snapshot = snapshot,
                 favorite = snapshot.favorite,
+                muted = muted,
                 seekStepSeconds = seekStepSeconds,
                 sliderValue = sliderValue,
                 onSliderChange = {
@@ -236,7 +239,8 @@ fun NowPlayingScreen(
                 onPrevious = { PlaybackController.previous(context) },
                 onNext = { PlaybackController.next(context) },
                 onCycleMode = { container.playbackRepository.cycleMode() },
-                onFavorite = { container.playbackRepository.toggleFavorite() }
+                onFavorite = { container.playbackRepository.toggleFavorite() },
+                onMute = { PlaybackController.toggleMute(context) }
             )
         }
     }
@@ -252,6 +256,7 @@ private fun PageContent(
     wikiLoading: Boolean,
     wikiRows: List<WikiRow>,
     wikiError: String,
+    onWikiRetry: () -> Unit,
     onOpenCover: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
@@ -282,6 +287,7 @@ private fun PageContent(
                     loading = wikiLoading,
                     rows = wikiRows,
                     error = wikiError,
+                    onRetry = onWikiRetry,
                     modifier = Modifier.fillMaxSize()
                 )
             }

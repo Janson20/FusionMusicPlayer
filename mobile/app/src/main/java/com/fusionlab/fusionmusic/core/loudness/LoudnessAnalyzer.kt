@@ -202,13 +202,13 @@ class LoudnessAnalyzer(
                                 val buffer = codec.getOutputBuffer(outputIndex)
                                 if (buffer != null) {
                                     val samples = toFloatSamples(buffer, info, pcmEncoding)
-                                    meter?.feedInterleaved(samples, meterChannels)
+                                    meter.feedInterleaved(samples, meterChannels)
                                 }
                             }
                             codec.releaseOutputBuffer(outputIndex, false)
                             if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
                             val limit = maxSeconds
-                            if (limit > 0 && (meter?.analyzedSeconds ?: 0.0) >= limit) {
+                            if (limit > 0 && meter.analyzedSeconds >= limit) {
                                 limitHit = true
                                 outputDone = true
                             }

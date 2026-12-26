@@ -1,12 +1,10 @@
 package com.fusionlab.fusionmusic.ui.artist
 
 import android.widget.Toast
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,9 +13,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,9 +38,9 @@ import com.fusionlab.fusionmusic.ui.components.FusionCover
 import com.fusionlab.fusionmusic.ui.components.FusionDetailScaffold
 import com.fusionlab.fusionmusic.ui.components.FusionEmptyState
 import com.fusionlab.fusionmusic.ui.components.FusionErrorState
-import com.fusionlab.fusionmusic.ui.components.FusionLoadingState
 import com.fusionlab.fusionmusic.ui.components.FusionPageSurface
 import com.fusionlab.fusionmusic.ui.components.FusionSectionHeader
+import com.fusionlab.fusionmusic.ui.components.FusionTrackListSkeleton
 import com.fusionlab.fusionmusic.core.image.PreloadCovers
 import com.fusionlab.fusionmusic.core.image.PreloadTrackCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
@@ -88,7 +88,11 @@ fun ArtistScreen(
     FusionDetailScaffold(title = "歌手", onBack = onBack) { padding ->
         FusionPageSurface(modifier = Modifier.padding(padding)) {
             when {
-                loading && page == null -> FusionLoadingState(message = "正在读取歌手资料…")
+                loading && page == null -> FusionTrackListSkeleton(
+                    modifier = Modifier.fillMaxSize(),
+                    rows = 5,
+                    showHero = true
+                )
                 page == null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     FusionErrorState(
                         message = error.ifBlank { "没有找到这个歌手的资料" },
@@ -120,23 +124,20 @@ fun ArtistScreen(
                             )
                         }
                         if (info.briefDesc.isNotBlank()) {
-                            item {
-                                Text(
-                                    text = info.briefDesc,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 4,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
-                                )
-                            }
+                            item(key = "bio") { ArtistBio(info.briefDesc) }
                         }
                         item { FusionSectionHeader("热门歌曲") }
                         if (tracks.isEmpty()) {
                             item {
                                 FusionEmptyState(
                                     title = "暂时没有热门歌曲",
-                                    message = "这个歌手可能没有公开的热门曲目。"
+                                    message = "这个歌手可能没有公开的热门曲目。",
+                                    action = {
+                                        FilledTonalButton(onClick = { reloadToken += 1 }) {
+                                            Icon(FusionIcons.Refresh, contentDescription = null)
+                                            Text("重新加载", modifier = Modifier.padding(start = 8.dp))
+                                        }
+                                    }
                                 )
                             }
                         } else {
@@ -180,50 +181,75 @@ private fun ArtistHero(
     onPlayAll: () -> Unit,
     batchDownload: @Composable () -> Unit
 ) {
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 20.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        FusionCover(
-            url = info.cover,
-            size = 112.dp,
-            shape = CircleShape,
-            contentDescription = info.name
-        )
-        Column(
-            modifier = Modifier.weight(1f).padding(start = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = info.name,
-                style = MaterialTheme.typography.headlineSmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FusionCover(
+                url = info.cover,
+                size = 112.dp,
+                shape = CircleShape,
+                contentDescription = info.name
             )
-            if (info.alias.isNotEmpty()) {
+            Column(
+                modifier = Modifier.weight(1f).padding(start = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
-                    text = info.alias.joinToString(" / "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    text = info.name,
+                    style = MaterialTheme.typography.headlineSmall,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
-            Text(
-                text = "单曲 " + info.musicSize + " · 专辑 " + info.albumSize + " · MV " + info.mvSize,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Button(onClick = onPlayAll, enabled = tracks.isNotEmpty()) {
-                    Icon(FusionIcons.PlayArrow, contentDescription = null)
-                    Text("播放热门")
+                if (info.alias.isNotEmpty()) {
+                    Text(
+                        text = info.alias.joinToString(" / "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                batchDownload()
+                Text(
+                    text = "单曲 " + info.musicSize + " · 专辑 " + info.albumSize + " · MV " + info.mvSize,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Button(onClick = onPlayAll, enabled = tracks.isNotEmpty()) {
+                Icon(FusionIcons.PlayArrow, contentDescription = null)
+                Text("播放热门", modifier = Modifier.padding(start = 8.dp))
+            }
+            batchDownload()
+        }
+    }
+}
+
+@Composable
+private fun ArtistBio(text: String) {
+    var expanded by remember(text) { mutableStateOf(false) }
+    val canExpand = text.length > 60
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = if (expanded) Int.MAX_VALUE else 4,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (canExpand) {
+            TextButton(
+                onClick = { expanded = !expanded },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+            ) {
+                Text(if (expanded) "收起简介" else "展开简介")
             }
         }
     }

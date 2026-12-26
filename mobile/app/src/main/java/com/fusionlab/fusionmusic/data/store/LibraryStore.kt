@@ -356,7 +356,11 @@ class LibraryStore(context: Context) {
 
     private fun notifyListeners(what: String) {
         listeners.toList().forEach { listener ->
-            runCatching { listener(what) }
+            try {
+                listener(what)
+            } catch (_: Exception) {
+                // 单个监听器异常不能阻断其他页面刷新。
+            }
         }
     }
 

@@ -39,6 +39,8 @@ class FusionRenderersFactory(
     context: Context,
     private val gainProcessor: AudioProcessor
 ) : DefaultRenderersFactory(context) {
+    // Media3 仍用这个 Builder 开关控制是否把播放参数下发给 AudioTrack；当前版本只标记弃用。
+    @Suppress("DEPRECATION")
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,

@@ -1,7 +1,8 @@
 package com.fusionlab.fusionmusic.ui.library
 
-import androidx.activity.compose.BackHandler
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,19 +20,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.fusionlab.fusionmusic.AppContainer
+import com.fusionlab.fusionmusic.core.image.PreloadTrackCovers
 import com.fusionlab.fusionmusic.core.model.Track
 import com.fusionlab.fusionmusic.playback.PlaybackController
 import com.fusionlab.fusionmusic.ui.components.AddToPlaylistDialog
 import com.fusionlab.fusionmusic.ui.components.FusionEmptyState
 import com.fusionlab.fusionmusic.ui.components.FusionSelectionBar
-import com.fusionlab.fusionmusic.core.image.PreloadTrackCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
 import com.fusionlab.fusionmusic.ui.download.BatchDownloadButton
-import kotlinx.coroutines.launch
 import com.fusionlab.fusionmusic.ui.icons.FusionIcons
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun LibraryTrackList(
@@ -39,7 +41,8 @@ internal fun LibraryTrackList(
     tracks: List<Track>,
     emptyTitle: String,
     emptyMessage: String,
-    emptyIcon: androidx.compose.ui.graphics.vector.ImageVector = FusionIcons.Favorite,
+    emptyIcon: ImageVector = FusionIcons.Favorite,
+    emptyAction: (@Composable () -> Unit)? = null,
     /** 曲目所属歌单：只有知道写回哪里，才能对「未匹配」占位曲目重新匹配。 */
     playlistId: String? = null
 ) {
@@ -54,10 +57,7 @@ internal fun LibraryTrackList(
         selectedUids = if (selectedUids.contains(uid)) selectedUids - uid else selectedUids + uid
     }
     LaunchedEffect(tracks) { selectedUids = emptySet() }
-
-    BackHandler(enabled = selectionMode) {
-        selectedUids = emptySet()
-    }
+    BackHandler(enabled = selectionMode) { selectedUids = emptySet() }
 
     if (playlistDialog) {
         AddToPlaylistDialog(container, selectedTracks) { playlistDialog = false }
@@ -66,29 +66,13 @@ internal fun LibraryTrackList(
     PreloadTrackCovers(tracks = tracks, size = 48.dp)
 
     Column(modifier = Modifier.fillMaxSize()) {
-        androidx.compose.animation.AnimatedVisibility(visible = selectionMode) {
-            FusionSelectionBar(
-                count = selectedTracks.size,
-                onClear = { selectedUids = emptySet() },
-                actions = {
-                    TextButton(onClick = { playlistDialog = true }) { Text("歌单") }
-                    TextButton(onClick = {
-                        if (selectedTracks.isNotEmpty()) {
-                            container.playbackRepository.extendQueue(selectedTracks)
-                            Toast.makeText(context, "已加入队列", Toast.LENGTH_SHORT).show()
-                        }
-                    }) { Text("队列") }
-                    BatchDownloadButton(container, selectedTracks, "下载")
-                }
-            )
-        }
-
         if (tracks.isEmpty()) {
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 FusionEmptyState(
                     title = emptyTitle,
                     message = emptyMessage,
-                    icon = emptyIcon
+                    icon = emptyIcon,
+                    action = emptyAction
                 )
             }
         } else {
@@ -101,9 +85,13 @@ internal fun LibraryTrackList(
                         track = track,
                         selected = selectedUids.contains(track.uid),
                         openPlayerOnClick = !selectionMode,
+                        showActions = !selectionMode,
                         onPlay = {
-                            if (selectionMode) toggle(track.uid)
-                            else PlaybackController.playTracks(context, tracks, index)
+                            if (selectionMode) {
+                                toggle(track.uid)
+                            } else {
+                                PlaybackController.playTracks(context, tracks, index)
+                            }
                         },
                         onLongClick = { toggle(track.uid) },
                         onPlayNext = { container.playbackRepository.insertNext(track) },
@@ -112,8 +100,7 @@ internal fun LibraryTrackList(
                         onDownload = { container.downloadRepository.requestDownload(track) },
                         onRematch = if (playlistId != null && track.missing) {
                             {
-                                // 同一时间只跑一个重匹配：导入失败的歌往往连着好几首，
-                                // 用户连点时不该并发发起多次搜索
+                                // 同一时间只跑一个重匹配：导入失败的歌往往连着好几首，用户连点时不该并发发起多次搜索。
                                 if (rematchingUid.isBlank()) {
                                     rematchingUid = track.uid
                                     Toast.makeText(context, "正在重新匹配「" + track.name + "」…", Toast.LENGTH_SHORT).show()
@@ -149,6 +136,23 @@ internal fun LibraryTrackList(
                     )
                 }
             }
+        }
+        AnimatedVisibility(visible = selectionMode) {
+            FusionSelectionBar(
+                count = selectedTracks.size,
+                onClear = { selectedUids = emptySet() },
+                actions = {
+                    TextButton(onClick = { playlistDialog = true }) { Text("歌单") }
+                    TextButton(onClick = {
+                        if (selectedTracks.isNotEmpty()) {
+                            container.playbackRepository.extendQueue(selectedTracks)
+                            Toast.makeText(context, "已加入队列", Toast.LENGTH_SHORT).show()
+                            selectedUids = emptySet()
+                        }
+                    }) { Text("队列") }
+                    BatchDownloadButton(container, selectedTracks, "下载")
+                }
+            )
         }
     }
 }

@@ -126,7 +126,7 @@ object DesktopLoginTransfer {
         if (expiresAt < System.currentTimeMillis() / 1000L - 300L) {
             throw DesktopTransferException("二维码已过期，请在电脑上重新生成")
         }
-        return TransferParams(host, port!!, tokenText, key, expiresAt)
+        return TransferParams(host, port, tokenText, key, expiresAt)
     }
 
     private fun fetch(params: TransferParams, log: AppLog?): TransferResponse {

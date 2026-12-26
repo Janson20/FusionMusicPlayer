@@ -109,6 +109,15 @@ fun MainScreen(container: AppContainer) {
             bottomBarAlpha = surfaceBottom
         )
     }
+    val openTopLevel: (TopDestination) -> Unit = { destination ->
+        navController.navigate(destination.route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     LaunchedEffect(container.playbackRepository) {
         container.playbackRepository.snapshot
@@ -153,15 +162,7 @@ fun MainScreen(container: AppContainer) {
                     if (wide && topLevel != null) {
                         FusionNavigationRail(
                             selected = route,
-                            onSelect = { destination ->
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onSelect = openTopLevel,
                             bottomBarAlpha = surfaceBottom
                         )
                     }
@@ -210,15 +211,7 @@ fun MainScreen(container: AppContainer) {
                                         FusionNavigationBar(
                                             selected = route,
                                             bottomBarAlpha = surfaceBottom,
-                                            onSelect = { destination ->
-                                                navController.navigate(destination.route) {
-                                                    popUpTo(navController.graph.findStartDestination().id) {
-                                                        saveState = true
-                                                    }
-                                                    launchSingleTop = true
-                                                    restoreState = true
-                                                }
-                                            }
+                                            onSelect = openTopLevel
                                         )
                                     }
                                 }
@@ -233,21 +226,35 @@ fun MainScreen(container: AppContainer) {
                                 .padding(innerPadding)
                         ) {
                             composable(TopDestination.DISCOVER.route) {
-                                DiscoverScreen(container) { playlistId ->
-                                    navController.navigate("playlist/" + playlistId)
-                                }
+                                DiscoverScreen(
+                                    container = container,
+                                    onOpenPlaylist = { playlistId ->
+                                        navController.navigate("playlist/" + playlistId)
+                                    },
+                                    onOpenRoam = { navController.navigate(Routes.ROAM) },
+                                    onOpenSearch = { openTopLevel(TopDestination.SEARCH) }
+                                )
                             }
-                            composable(TopDestination.ROAM.route) {
-                                RoamScreen(container)
+                            composable(Routes.ROAM) {
+                                RoamScreen(
+                                    container = container,
+                                    onBack = { navController.popBackStack() }
+                                )
                             }
                             composable(TopDestination.SEARCH.route) {
                                 SearchScreen(container)
                             }
                             composable(TopDestination.LIBRARY.route) {
-                                LibraryScreen(container)
+                                LibraryScreen(
+                                    container = container,
+                                    onBrowse = { openTopLevel(TopDestination.SEARCH) }
+                                )
                             }
                             composable(TopDestination.DOWNLOADS.route) {
-                                DownloadsScreen(container)
+                                DownloadsScreen(
+                                    container = container,
+                                    onBrowse = { openTopLevel(TopDestination.SEARCH) }
+                                )
                             }
                             composable(Routes.NOW_PLAYING) {
                                 NowPlayingScreen(

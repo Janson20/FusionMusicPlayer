@@ -3,7 +3,6 @@ package com.fusionlab.fusionmusic.data.source
 import com.fusionlab.fusionmusic.core.model.MusicInfo
 import com.fusionlab.fusionmusic.core.model.QualityLevel
 import com.fusionlab.fusionmusic.core.model.SourceRegistryMeta
-import com.fusionlab.fusionmusic.core.model.Track
 import com.fusionlab.fusionmusic.core.model.durationMatches
 import com.fusionlab.fusionmusic.core.util.AppLog
 import com.fusionlab.fusionmusic.data.config.ConfigRepository
@@ -18,6 +17,19 @@ data class SearchGroup(
     val source: String,
     val results: List<MusicInfo>,
     val total: Int
+)
+
+/** 并发搜索的结果报告：区分「接口正常但没搜到」与「音源请求失败」。 */
+data class SearchOutcome(
+    val groups: List<SearchGroup>,
+    val failedSources: List<String>,
+    val succeededSources: List<String>
+)
+
+private data class SearchAttempt(
+    val source: String,
+    val group: SearchGroup?,
+    val failed: Boolean
 )
 
 data class FallbackResult(
@@ -74,16 +86,23 @@ class SourceRegistry(
         page: Int = 1,
         limit: Int = 20,
         sourceIds: List<String>? = null
-    ): List<SearchGroup> = coroutineScope {
+    ): List<SearchGroup> = searchWithReport(keyword, page, limit, sourceIds).groups
+
+    suspend fun searchWithReport(
+        keyword: String,
+        page: Int = 1,
+        limit: Int = 20,
+        sourceIds: List<String>? = null
+    ): SearchOutcome = coroutineScope {
         val query = keyword.trim()
-        if (query.isEmpty()) return@coroutineScope emptyList()
+        if (query.isEmpty()) return@coroutineScope SearchOutcome(emptyList(), emptyList(), emptyList())
         val ids = (sourceIds ?: enabledSourceIds()).filter { SourceRegistryMeta.SOURCE_NAMES.containsKey(it) }
-        if (ids.isEmpty()) return@coroutineScope emptyList()
+        if (ids.isEmpty()) return@coroutineScope SearchOutcome(emptyList(), emptyList(), emptyList())
         val results = ids.map { id ->
             async(Dispatchers.IO) {
                 val source = getSource(id) ?: run {
                     health.recordSearch(id, false, 0)
-                    return@async null
+                    return@async SearchAttempt(id, null, true)
                 }
                 val started = System.currentTimeMillis()
                 try {
@@ -91,16 +110,24 @@ class SourceRegistry(
                     // 空结果也算成功：接口通了只是没搜到（「不存在的歌」不该把音源判成坏源），
                     // 真正的失败是抛异常。
                     health.recordSearch(id, true, (System.currentTimeMillis() - started).toInt())
-                    if (items.isEmpty()) null else SearchGroup(id, items, source.lastSearchTotal)
+                    SearchAttempt(
+                        source = id,
+                        group = if (items.isEmpty()) null else SearchGroup(id, items, source.lastSearchTotal),
+                        failed = false
+                    )
                 } catch (error: Exception) {
                     health.recordSearch(id, false, (System.currentTimeMillis() - started).toInt())
                     log.w("SourceRegistry", "search failed " + id + ": " + error.message)
-                    null
+                    SearchAttempt(id, null, true)
                 }
             }
         }.awaitAll()
         val priority = priorityIds()
-        results.filterNotNull().sortedBy { group -> priority.indexOf(group.source) }
+        SearchOutcome(
+            groups = results.mapNotNull { it.group }.sortedBy { group -> priority.indexOf(group.source) },
+            failedSources = results.filter { it.failed }.map { it.source },
+            succeededSources = results.filterNot { it.failed }.map { it.source }
+        )
     }
 
     /**

@@ -4,9 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,11 +13,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,6 +34,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fusionlab.fusionmusic.AppContainer
+import com.fusionlab.fusionmusic.core.image.PreloadCovers
+import com.fusionlab.fusionmusic.core.image.PreloadTrackCovers
 import com.fusionlab.fusionmusic.core.model.MusicInfo
 import com.fusionlab.fusionmusic.core.model.Track
 import com.fusionlab.fusionmusic.data.source.DiscoverContent
@@ -42,39 +45,42 @@ import com.fusionlab.fusionmusic.data.source.NeteaseSource
 import com.fusionlab.fusionmusic.data.source.ToplistInfo
 import com.fusionlab.fusionmusic.playback.PlaybackController
 import com.fusionlab.fusionmusic.ui.components.FusionCover
+import com.fusionlab.fusionmusic.ui.components.FusionDiscoverSkeleton
 import com.fusionlab.fusionmusic.ui.components.FusionEmptyState
 import com.fusionlab.fusionmusic.ui.components.FusionErrorState
-import com.fusionlab.fusionmusic.ui.components.FusionLoadingState
+import com.fusionlab.fusionmusic.ui.components.FusionInlineError
 import com.fusionlab.fusionmusic.ui.components.FusionPageSurface
 import com.fusionlab.fusionmusic.ui.components.FusionScreenHeader
 import com.fusionlab.fusionmusic.ui.components.FusionSectionHeader
-import com.fusionlab.fusionmusic.core.image.PreloadCovers
-import com.fusionlab.fusionmusic.core.image.PreloadTrackCovers
 import com.fusionlab.fusionmusic.ui.components.TrackRow
+import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.fusionlab.fusionmusic.ui.icons.FusionIcons
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiscoverScreen(
     container: AppContainer,
-    onOpenPlaylist: (String) -> Unit
+    onOpenPlaylist: (String) -> Unit,
+    onOpenRoam: () -> Unit,
+    onOpenSearch: () -> Unit
 ) {
     val cached = remember { container.catalogCache.discover() }
-    var loading by remember { mutableStateOf(cached == null) }
+    var initialLoading by remember { mutableStateOf(cached == null) }
+    var refreshing by remember { mutableStateOf(false) }
     var playlists by remember { mutableStateOf(cached?.value?.playlists ?: emptyList()) }
     var newSongs by remember { mutableStateOf(cached?.value?.newSongs ?: emptyList()) }
     var toplists by remember { mutableStateOf(cached?.value?.toplists ?: emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var reloadToken by remember { mutableStateOf(0) }
     val context = LocalContext.current
+    val hasContent = playlists.isNotEmpty() || newSongs.isNotEmpty() || toplists.isNotEmpty()
 
     LaunchedEffect(reloadToken) {
         if (reloadToken == 0 && cached != null && cached.isFresh()) {
             return@LaunchedEffect
         }
-        val hasContent = playlists.isNotEmpty() || newSongs.isNotEmpty() || toplists.isNotEmpty()
-        if (!hasContent) loading = true
+        if (hasContent) refreshing = true else initialLoading = true
         error = null
         val result = withContext(Dispatchers.IO) {
             val source = container.sourceRegistry.getSource("wy") as? NeteaseSource
@@ -86,7 +92,7 @@ fun DiscoverScreen(
             }
         }
         if (result == null) {
-            if (!hasContent) error = "网易云音源不可用"
+            error = "推荐刷新失败，请检查网络或网易云音源设置"
         } else {
             playlists = result.first
             newSongs = result.second
@@ -101,39 +107,62 @@ fun DiscoverScreen(
                 )
             }
         }
-        loading = false
+        initialLoading = false
+        refreshing = false
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
         FusionScreenHeader(
             title = "发现音乐",
-            subtitle = "每日推荐、排行榜与新歌",
+            subtitle = "推荐歌单、排行榜与新歌",
             actions = {
-                IconButton(onClick = { reloadToken += 1 }) {
-                    Icon(FusionIcons.Refresh, contentDescription = "刷新")
+                IconButton(onClick = onOpenRoam) {
+                    Icon(FusionIcons.Radio, contentDescription = "漫游")
                 }
             }
         )
         FusionPageSurface(modifier = Modifier.weight(1f)) {
             when {
-                loading && playlists.isEmpty() && newSongs.isEmpty() && toplists.isEmpty() ->
-                    FusionLoadingState(message = "正在整理今日推荐…")
-                error != null && playlists.isEmpty() && newSongs.isEmpty() && toplists.isEmpty() ->
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        FusionErrorState(message = error ?: "加载失败", onRetry = { reloadToken += 1 })
-                    }
-                playlists.isEmpty() && newSongs.isEmpty() && toplists.isEmpty() -> FusionEmptyState(
+                initialLoading && !hasContent -> FusionDiscoverSkeleton(modifier = Modifier.fillMaxSize())
+                error != null && !hasContent -> Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    FusionErrorState(message = error ?: "加载失败", onRetry = { reloadToken += 1 })
+                }
+                !hasContent -> FusionEmptyState(
                     title = "今天还没有推荐",
-                    message = "检查网络后重新刷新，或者先去搜索想听的歌。"
+                    message = "下拉刷新试试，或者直接搜索想听的歌。",
+                    icon = FusionIcons.Explore,
+                    action = {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            FilledTonalButton(onClick = onOpenSearch) {
+                                Icon(FusionIcons.Search, contentDescription = null)
+                                Text("去搜索歌曲", modifier = Modifier.padding(start = 8.dp))
+                            }
+                            TextButton(onClick = { reloadToken += 1 }) {
+                                Icon(FusionIcons.Refresh, contentDescription = null)
+                                Text("刷新推荐", modifier = Modifier.padding(start = 6.dp))
+                            }
+                        }
+                    }
                 )
-                else -> DiscoverList(
-                    container = container,
-                    playlists = playlists,
-                    newSongs = newSongs,
-                    toplists = toplists,
-                    context = context,
-                    onOpenPlaylist = onOpenPlaylist
-                )
+                else -> PullToRefreshBox(
+                    isRefreshing = refreshing,
+                    onRefresh = { reloadToken += 1 },
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    DiscoverList(
+                        container = container,
+                        playlists = playlists,
+                        newSongs = newSongs,
+                        toplists = toplists,
+                        error = error,
+                        context = context,
+                        onOpenPlaylist = onOpenPlaylist,
+                        onRetry = { reloadToken += 1 }
+                    )
+                }
             }
         }
     }
@@ -145,8 +174,10 @@ private fun DiscoverList(
     playlists: List<DiscoverPlaylist>,
     newSongs: List<MusicInfo>,
     toplists: List<ToplistInfo>,
+    error: String?,
     context: android.content.Context,
-    onOpenPlaylist: (String) -> Unit
+    onOpenPlaylist: (String) -> Unit,
+    onRetry: () -> Unit
 ) {
     val tracks = remember(newSongs) { newSongs.map { Track.fromMusicInfo(it) } }
     val playlistCovers = remember(playlists) { playlists.map { it.cover } }
@@ -158,9 +189,14 @@ private fun DiscoverList(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 28.dp)
     ) {
+        if (error != null) {
+            item(key = "partial_error") {
+                FusionInlineError(message = error, onRetry = onRetry)
+            }
+        }
         if (playlists.isNotEmpty()) {
-            item { FusionSectionHeader("推荐歌单") }
-            item {
+            item(key = "playlists_header") { FusionSectionHeader("推荐歌单") }
+            item(key = "playlists") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -172,8 +208,8 @@ private fun DiscoverList(
             }
         }
         if (toplists.isNotEmpty()) {
-            item { FusionSectionHeader("排行榜") }
-            item {
+            item(key = "toplists_header") { FusionSectionHeader("排行榜") }
+            item(key = "toplists") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -185,13 +221,11 @@ private fun DiscoverList(
             }
         }
         if (tracks.isNotEmpty()) {
-            item {
+            item(key = "songs_header") {
                 FusionSectionHeader(
                     title = "最新音乐",
                     action = {
-                        TextButton(onClick = {
-                            PlaybackController.playTracks(context, tracks, 0)
-                        }) {
+                        TextButton(onClick = { PlaybackController.playTracks(context, tracks, 0) }) {
                             Icon(FusionIcons.PlayArrow, contentDescription = null)
                             Text("播放全部")
                         }
@@ -213,18 +247,11 @@ private fun DiscoverList(
 }
 
 @Composable
-private fun PlaylistCard(
-    playlist: DiscoverPlaylist,
-    onClick: () -> Unit
-) {
+private fun PlaylistCard(playlist: DiscoverPlaylist, onClick: () -> Unit) {
     Card(
-        modifier = Modifier
-            .size(width = 148.dp, height = 214.dp)
-            .clip(MaterialTheme.shapes.medium),
+        modifier = Modifier.size(width = 148.dp, height = 214.dp).clip(MaterialTheme.shapes.medium),
         onClick = onClick,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             FusionCover(
@@ -251,18 +278,11 @@ private fun PlaylistCard(
 }
 
 @Composable
-private fun ToplistCard(
-    toplist: ToplistInfo,
-    onClick: () -> Unit
-) {
+private fun ToplistCard(toplist: ToplistInfo, onClick: () -> Unit) {
     Card(
-        modifier = Modifier
-            .size(width = 132.dp, height = 190.dp)
-            .clip(MaterialTheme.shapes.medium),
+        modifier = Modifier.size(width = 132.dp, height = 190.dp).clip(MaterialTheme.shapes.medium),
         onClick = onClick,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             FusionCover(
